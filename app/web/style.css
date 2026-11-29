@@ -4357,3 +4357,40 @@ body[data-theme='workbench'] #shortcuts .hotkey-note {
 #shortcuts input[aria-invalid='true'] {
   border-color: var(--wb-live, #c0392b);
 }
+/* Close prompt: tray or quit. */
+#close-dialog {
+  width: min(380px, calc(100vw - 32px));
+  padding: 20px;
+  border: 1px solid var(--wb-line, #ffffff54);
+  border-radius: var(--radius-lg);
+  background: var(--wb-surface, #f4f8fc);
+  color: var(--wb-ink, #152b46);
+  box-shadow: var(--shadow-float);
+}
+#close-dialog::backdrop {
+  background: #0000004d;
+}
+#close-dialog h2 {
+  margin: 0 0 6px;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-strong);
+}
+#close-dialog p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+#close-dialog .close-remember {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  font-size: var(--text-md);
+}
+#close-dialog .inline {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+}

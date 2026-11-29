@@ -25,6 +25,12 @@ const translations = {
   Transparency: '透明度',
   Taskbar: '任务栏',
   'Tray icon': '托盘图标',
+  'Close button': '关闭按钮',
+  'Close EchoCue?': '关闭 EchoCue？',
+  'Keep it running in the tray, or quit completely.': '可以最小化到托盘继续运行，也可以彻底退出。',
+  'Remember my choice': '记住我的选择',
+  Quit: '彻底退出',
+  'Minimize to tray': '最小化到托盘',
   Analysis: '分析结果',
   Screenshots: '截图',
   On: '已开启',
@@ -364,6 +370,7 @@ const fields = [
   'listen_text_color',
   'listen_panel_color',
   'background_mode',
+  'close_action',
   'microphone',
   'asr_pause',
   'incremental_context',
@@ -510,10 +517,39 @@ document.querySelectorAll('[data-native]').forEach(
   (el) =>
     (el.onclick = () => {
       const fn = el.dataset.native;
-      if (window.pywebview?.api?.[fn]) window.pywebview.api[fn]();
-      else if (fn === 'close') command('close');
+      if (fn === 'close') requestClose();
+      else if (window.pywebview?.api?.[fn]) window.pywebview.api[fn]();
     }),
 );
+const closeDialog = $('close-dialog');
+function closeTo(choice) {
+  if (window.pywebview?.api?.close_to) window.pywebview.api.close_to(choice);
+  else if (choice === 'quit') command('close');
+}
+function requestClose() {
+  const choice = current?.native?.close_action || 'ask';
+  if (choice === 'ask') askClose();
+  else closeTo(choice);
+}
+// The host calls this too, for Alt+F4 and the taskbar's Close.
+window.askClose = function askClose() {
+  if (closeDialog.open) return;
+  $('close-remember').checked = false;
+  closeDialog.returnValue = '';
+  closeDialog.showModal();
+  closeDialog.querySelector('button[value="tray"]').focus();
+  scheduleShape();
+};
+closeDialog.addEventListener('close', async () => {
+  scheduleShape();
+  const choice = closeDialog.returnValue;
+  if (choice !== 'tray' && choice !== 'quit') return;
+  if ($('close-remember').checked) {
+    // Saved before quitting, so the choice outlives this run.
+    await command('settings', { values: { close_action: choice } }).catch(() => {});
+  }
+  closeTo(choice);
+});
 document.querySelectorAll('[data-copy]').forEach(
   (el) =>
     (el.onclick = async () => {
@@ -677,6 +713,15 @@ function render(s) {
       { value: 'opaque', text: s.language === 'zh' ? '不透明' : 'Opaque' },
     ],
     s.options.background_mode || 'frosted',
+  );
+  choose(
+    'close_action',
+    [
+      { value: 'ask', text: s.language === 'zh' ? '每次询问' : 'Ask every time' },
+      { value: 'tray', text: s.language === 'zh' ? '最小化到托盘' : 'Minimize to tray' },
+      { value: 'quit', text: s.language === 'zh' ? '彻底退出' : 'Quit' },
+    ],
+    s.options.close_action || 'ask',
   );
   choose(
     'microphone',
@@ -893,7 +938,7 @@ function syncWindowShape() {
   if (!window.pywebview?.api?.shape) return;
   const rects = [
     ...document.querySelectorAll(
-      '.capsule,.workspace-rail,#settings,#listen>.glass,#listen>.splitter,.side-grip,.window-resize-edge,.statusbar,.menu,.drawer,.resize-grip,.image-viewer',
+      '.capsule,.workspace-rail,#settings,#listen>.glass,#listen>.splitter,.side-grip,.window-resize-edge,.statusbar,.menu,.drawer,.resize-grip,.image-viewer,dialog[open]',
     ),
   ]
     .filter((el) => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden')
@@ -904,7 +949,7 @@ function syncWindowShape() {
   // Showing a menu with an input must not activate the window; editing may.
   const editor = document.activeElement;
   const editing =
-    !!document.querySelector('.image-viewer:not([hidden])') ||
+    !!document.querySelector('.image-viewer:not([hidden]),dialog[open]') ||
     (isKeyboardEditor(editor) &&
       !editor.closest('details:not([open])') &&
       editor.getClientRects().length &&
@@ -1015,7 +1060,7 @@ function settingsGroup(host, title, ids, open = false) {
 settingsGroup($('models'), 'Model options', ['model', 'effort', 'thinking_policy', 'lm_base']);
 $('audio').append($('asr_pause').closest('label'), questionRow);
 $('context').append($('history').closest('label'));
-settingsGroup(preferencesDetails, 'Window appearance', ['background_mode'], true);
+settingsGroup(preferencesDetails, 'Window appearance', ['background_mode', 'close_action'], true);
 settingsGroup(preferencesDetails, 'Generation options', [
   'answer_mode',
   'deadline',

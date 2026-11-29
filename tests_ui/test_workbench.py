@@ -20,6 +20,7 @@ class WorkbenchTests(unittest.TestCase):
     test_scenes = listen.ListenPageTests.test_scene_save_applies_draft_and_load_requires_confirmation
     test_shortcuts = listen.ListenPageTests.test_shortcuts_open_in_settings_and_validate_save_and_reset
     test_menus = listen.ListenPageTests.test_menus_open_one_at_a_time_and_close
+    test_close = listen.ListenPageTests.test_close_asks_tray_or_quit_and_can_remember
     test_focus_policy = listen.ListenPageTests.test_listening_avoids_activation_but_text_editors_allow_keyboard_focus
 
     def test_listening_window_stays_fixed_while_transcript_scrolls(self):

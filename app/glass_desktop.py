@@ -9,7 +9,9 @@ import sys
 import threading
 import urllib.request
 from app_paths import ROOT
+import single_instance
 
+APP_ID = 'EchoCue-Standard.Desktop'
 MIN_SIZE = (760, 560)
 
 
@@ -124,7 +126,14 @@ def host(url, token):
                 window.maximize()
 
         def close(self):
-            window.destroy()
+            request_close()
+
+        def close_to(self, choice):
+            """The close prompt's answer: tray or quit."""
+            if choice == 'tray':
+                hide_to_tray()
+            elif choice == 'quit':
+                quit_app()
 
     window = webview.create_window(
         'EchoCue Standard',
@@ -141,6 +150,8 @@ def host(url, token):
     stopped = threading.Event()
     tray = [None]
     latest = [{}]
+    quitting = [False]  # set before every real close; other closes ask first
+    tray_hinted = [False]
 
     def fetch(path='/state', body=None):
         request = urllib.request.Request(
@@ -158,9 +169,38 @@ def host(url, token):
 
         threading.Thread(target=run, daemon=True).start()
 
+    def quit_app():
+        quitting[0] = True
+        window.destroy()
+
+    def hide_to_tray():
+        if not tray[0]:  # no icon to come back from
+            window.minimize()
+            return
+        window.hide()
+        if not tray_hinted[0]:
+            from System import Action
+            from tray_menu import hint
+
+            tray_hinted[0] = True
+            text = hint(latest[0])
+            window.native.BeginInvoke(Action(lambda: tray[0].notify(text)))
+
+    def request_close():
+        choice = latest[0].get('native', {}).get('close_action', 'ask')
+        if choice == 'tray':
+            hide_to_tray()
+        elif choice == 'quit':
+            quit_app()
+        else:
+            window.evaluate_js('window.askClose && askClose()')
+
     def show_window(view=None):
+        import ctypes
+
         window.show()
         window.restore()
+        ctypes.windll.user32.SetForegroundWindow(window.native.Handle.ToInt64())
         if view:
             threading.Thread(
                 target=lambda: window.evaluate_js(
@@ -177,7 +217,7 @@ def host(url, token):
         elif key == 'topmost':
             send({'action': 'window', 'value': key})
         elif key == 'quit':
-            window.destroy()
+            quit_app()
 
     def closed():
         stopped.set()
@@ -200,7 +240,7 @@ def host(url, token):
         from tray_menu import Tray
         import ctypes
 
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('EchoCue-Standard.Desktop')
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
 
         def initialize():
             from window_activation import MouseActivationGuard
@@ -210,7 +250,19 @@ def host(url, token):
             window.native.Icon = Icon(str(ROOT / 'app/assets/echocue.ico'))
             tray[0] = Tray(ROOT / 'app/assets/echocue.ico', lambda: latest[0], pick, show_window)
 
+            def on_form_closing(sender, args):
+                # Alt+F4 and the taskbar's Close follow the close setting; sign-out,
+                # shutdown and Task Manager still close at once.
+                if quitting[0] or str(args.CloseReason) != 'UserClosing':
+                    return
+                args.Cancel = True
+                threading.Thread(target=request_close, daemon=True).start()
+
+            window.native.FormClosing += on_form_closing
+
         window.native.Invoke(Action(initialize))
+        # A second launch shows this window instead of starting another copy.
+        threading.Thread(target=single_instance.watch, args=(APP_ID, stopped, show_window), daemon=True).start()
         failures = 0
         while not stopped.wait(0.25):
             try:
@@ -218,20 +270,25 @@ def host(url, token):
                 state = reply.get('state', reply)
                 latest[0] = state
                 if state.get('closing'):
-                    window.destroy()
+                    quit_app()
                     return
                 set_topmost(window, state.get('native', {}).get('topmost'), update_activation)
                 failures = 0
             except (OSError, ValueError):
                 failures += 1
                 if failures >= 20:
-                    window.destroy()
+                    quit_app()
                     return
 
     webview.start(sync, gui='edgechromium', private_mode=True)
 
 
 def main():
+    # Before anything writes logs or settings: a second copy only shows the first.
+    instance = single_instance.claim(APP_ID)
+    if instance is None:
+        single_instance.show_running(APP_ID)
+        return
     import tkinter as tk
     import audio_answer as a
     from glass_bridge import GlassBridge

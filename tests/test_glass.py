@@ -133,6 +133,20 @@ class GlassTests(unittest.TestCase):
         finally:
             bridge.close()
 
+    def test_close_setting_is_saved_and_forwarded_to_host(self):
+        bridge = GlassBridge(self.ui)
+        try:
+            self.assertEqual(bridge.window_state['close_action'], 'ask')
+            for value in ('tray', 'quit', 'ask'):
+                with patch.object(self.ui, 'save_preferences'):
+                    bridge.settings({'close_action': value})
+                self.assertEqual(self.ui.advanced['close_action'].get(), value)
+                self.assertEqual(bridge.window_state['close_action'], value)
+            with self.assertRaises(ValueError):
+                bridge.settings({'close_action': 'minimize'})
+        finally:
+            bridge.close()
+
     def test_background_modes_are_saved_and_forwarded_to_host(self):
         bridge = GlassBridge(self.ui)
         try:

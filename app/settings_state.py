@@ -64,6 +64,7 @@ DEFAULT_OPTIONS = {
     'incremental_context': option_values.ON,
     'spare_session': option_values.OFF,
     'background_mode': 'frosted',
+    'close_action': 'ask',  # ask, tray or quit
     'listen_transparency': '12',
     'transcript_font_size': '18',  # the answer leads; the transcript is context
     'answer_font_size': '21',
@@ -86,7 +87,7 @@ LAYOUT_KEYS = (
     'listen_text_bold',
     'listen_text_outline',
 )
-SAVED_LAYOUT_KEYS = LAYOUT_KEYS + ('listen_presets', *PRESENTATION_DEFAULTS)
+SAVED_LAYOUT_KEYS = LAYOUT_KEYS + ('listen_presets', 'close_action', *PRESENTATION_DEFAULTS)
 
 
 class SettingsState:

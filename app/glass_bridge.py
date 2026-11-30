@@ -166,7 +166,11 @@ class GlassBridge:
         self.commands = queue.Queue(maxsize=100)
         self.feed = StateFeed()
         self.image_data = {}
-        self.window_state = dict(topmost=False, background=app.advanced['background_mode'].get())
+        self.window_state = dict(
+            topmost=False,
+            background=app.advanced['background_mode'].get(),
+            close_action=app.advanced['close_action'].get(),
+        )
         try:
             self.microphones = [
                 app.mic.audio.get_device_info_by_index(i) for i in range(app.mic.audio.get_device_count())
@@ -414,6 +418,11 @@ class GlassBridge:
                 raise ValueError('Unknown background mode')
             a.advanced['background_mode'].set(data['background_mode'])
             self.window_state['background'] = data['background_mode']
+        if 'close_action' in data:
+            if data['close_action'] not in ('ask', 'tray', 'quit'):
+                raise ValueError('Invalid close setting')
+            a.advanced['close_action'].set(data['close_action'])
+            self.window_state['close_action'] = data['close_action']
         if 'microphone' in data:
             if a.capture.active() or a.mic.active():
                 raise ValueError('Pause transcription before changing the microphone.')

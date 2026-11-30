@@ -26,6 +26,16 @@ TEXT = {
     'topmost': ('Pin on top', '窗口置顶'),
 }
 
+HINT = (
+    'EchoCue is still running. Click the tray icon to open it.',
+    'EchoCue 仍在后台运行，点击托盘图标即可打开。',
+)
+
+
+def hint(state):
+    """The one-time note shown when the window first goes to the tray."""
+    return HINT[1 if isinstance(state, dict) and state.get('language') == 'zh' else 0]
+
 
 def menu_entries(state):
     """[(key, label, glyph, checked)] for a /state snapshot; None marks a separator."""
@@ -116,6 +126,11 @@ class Tray:
                 item.Checked = checked
             item.Click += (lambda chosen: lambda sender, event: self.on_pick(chosen))(key)
             self.menu.Items.Add(item)
+
+    def notify(self, text):
+        from System.Windows.Forms import ToolTipIcon
+
+        self.icon.ShowBalloonTip(4000, 'EchoCue', text, ToolTipIcon.Info)
 
     def show(self, visible):
         self.icon.Visible = bool(visible)

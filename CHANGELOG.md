@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.6
+
+- Ask whether to minimize to the tray or quit when the window is closed, with an option to remember the answer (Settings → Window appearance → Close button). Alt+F4 and the taskbar's Close window follow the same setting; sign-out and shutdown still quit.
+- Run one copy at a time: opening EchoCue again shows the running window instead of starting a second copy.
+
 ## 1.0.5
 
 - Report shortcut conflicts while binding: a field says at once when its shortcut is the same as another action's or is already held by another program, and a saved shortcut that could not be registered is marked on its own field.

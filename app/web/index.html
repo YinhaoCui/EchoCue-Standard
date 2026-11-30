@@ -63,6 +63,7 @@
     </section>
     <section class="card" id="preferences"><h2 data-i="Session preferences">Session preferences</h2>
      <label><span data-i="Background">Background</span><select id="background_mode"></select></label>
+     <label><span data-i="Close button">Close button</span><select id="close_action"></select></label>
      <label><span data-i="Transcript finalization">Transcript finalization</span><select id="asr_pause"></select></label>
      <label><span data-i="Incremental context">Incremental context</span><select id="incremental_context"></select></label>
      <label><span data-i="Request timeout">Request timeout</span><select id="deadline"></select></label>
@@ -121,5 +122,6 @@
  </main>
  <div class="statusbar" role="status"><span id="status">Connecting to the local application…</span><span id="job-count"></span></div>
  <nav class="workspace-rail" aria-label="Workspace navigation"><button data-view="listen" data-i="Listen">Listen</button><button data-view="settings" data-i="Settings">Settings</button><button data-action="hotkeys" data-i="Shortcuts">Shortcuts</button></nav>
-</div><div class="resize-grip" id="resize-grip" title="Drag to resize" aria-hidden="true"></div><script src="/markdown.js"></script><script src="/app.js"></script><script src="/context_editor.js"></script><script src="/meeting.js"></script><script src="/popups.js"></script>
+</div><div class="resize-grip" id="resize-grip" title="Drag to resize" aria-hidden="true"></div><dialog id="close-dialog" aria-labelledby="close-title"><form method="dialog"><h2 id="close-title" data-i="Close EchoCue?">Close EchoCue?</h2><p data-i="Keep it running in the tray, or quit completely.">Keep it running in the tray, or quit completely.</p><label class="close-remember"><input type="checkbox" id="close-remember"><span data-i="Remember my choice">Remember my choice</span></label><div class="inline"><button value="cancel" data-i="Cancel">Cancel</button><button value="quit" data-i="Quit">Quit</button><button value="tray" class="primary" data-i="Minimize to tray">Minimize to tray</button></div></form></dialog>
+<script src="/markdown.js"></script><script src="/app.js"></script><script src="/context_editor.js"></script><script src="/meeting.js"></script><script src="/popups.js"></script>
 <script src="/workbench.js"></script><script src="/settings_tools.js"></script></body></html>

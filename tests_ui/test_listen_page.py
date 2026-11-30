@@ -8,6 +8,7 @@ validators, so a bad value the page sends fails here too.
 import json
 import os
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -189,6 +190,9 @@ class FakeBridge:
                             bridge.state['status'] = 'rejected: %s' % exc
                             return self.reply(400, b'{}')
                         bridge.state['options'].update(look)
+                        if values.get('close_action') in ('ask', 'tray', 'quit'):
+                            bridge.state['options']['close_action'] = values['close_action']
+                            bridge.state['native']['close_action'] = values['close_action']
                         for key in ('caption_provider', 'caption_model'):
                             if key in values:
                                 bridge.state['options'][key] = values[key]
@@ -613,6 +617,35 @@ class ListenPageTests(unittest.TestCase):
             return bad || kids[0].left < b.left || kids.at(-1).right > b.right; }""")
         self.assertFalse(overlaps)
         self.assertLess(self.page.evaluate('layout[2]'), 1180)  # it did get narrower
+
+    def test_close_asks_tray_or_quit_and_can_remember(self):
+        dialog = self.page.locator('#close-dialog')
+        close = self.page.locator('[data-native="close"]:visible').first
+        close.click()
+        self.assertTrue(dialog.is_visible())
+        self.assertEqual(self.page.evaluate('document.activeElement.value'), 'tray')
+        self.page.keyboard.press('Escape')
+        self.assertFalse(dialog.is_visible())
+        # Quit once, without remembering.
+        close.click()
+        self.page.click('#close-dialog button[value="quit"]')
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            with self.bridge.lock:
+                if any(c.get('action') == 'close' for c in self.bridge.commands):
+                    break
+            time.sleep(0.05)
+        else:
+            self.fail('quit did not close the app')
+        self.assertFalse(any('close_action' in values for values in self.bridge.settings_sent()))
+        # Remember the tray: saved, and the next close goes straight there.
+        close.click()
+        self.page.check('#close-remember')
+        self.page.click('#close-dialog button[value="tray"]')
+        self.page.wait_for_function("current.native.close_action === 'tray'")
+        close.click()
+        self.assertFalse(dialog.is_visible())
+        self.assertEqual(self.page.input_value('#close_action'), 'tray')
 
     def test_menus_open_one_at_a_time_and_close(self):
         layout, more = self.page.locator('#layout-menu'), self.page.locator('#more-menu')

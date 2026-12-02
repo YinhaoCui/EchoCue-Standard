@@ -347,15 +347,17 @@ class GlassBridge:
             usage=a.locale.t(usage_lines(rows, a.session_id)),
             diagnostics=dict(
                 speed=a.inline_speed_state() if hasattr(a, 'inline_speed_state') else None,
-                api=dict(busy=getattr(a, 'check_busy', False), report=getattr(a, 'inline_api_report', '')),
+                api=dict(
+                    busy=getattr(a, 'check_busy', False), report=a.locale.t(getattr(a, 'inline_api_report', ''))
+                ),
                 quota=dict(
-                    codex=getattr(a, 'codex_quota_text', ''),
-                    deepseek=getattr(a, 'deepseek_balance_text', ''),
-                    kimi=getattr(a, 'kimi_balance_text', ''),
+                    codex=a.locale.t(getattr(a, 'codex_quota_text', '')),
+                    deepseek=a.locale.t(getattr(a, 'deepseek_balance_text', '')),
+                    kimi=a.locale.t(getattr(a, 'kimi_balance_text', '')),
                     busy=getattr(a, 'quota_busy', False),
                     balances=list(getattr(a, 'balance_busy', [])),
-                    models=a.token_ledger.summary(),
-                    legacy=a.usage_ledger.summary() if hasattr(a, 'usage_ledger') else '',
+                    models=a.locale.t(a.token_ledger.summary()),
+                    legacy=a.locale.t(a.usage_ledger.summary()) if hasattr(a, 'usage_ledger') else '',
                 ),
             ),
             jobs=presentation_jobs(a),

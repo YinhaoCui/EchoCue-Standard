@@ -4394,3 +4394,57 @@ body[data-theme='workbench'] #shortcuts .hotkey-note {
   gap: 8px;
   margin-top: 18px;
 }
+/* One short hint per model picker, sized like other field notes and kept clear of the buttons below. */
+body[data-theme='workbench'] .card :is(#model-status, #caption-model-status) {
+  max-width: 800px;
+  margin: 10px 0 16px;
+  line-height: 1.55;
+}
+body[data-theme='workbench'] .card :is(#model-status, #caption-model-status):empty {
+  display: none;
+}
+/* Context & scenes: the template chips replace the scenario picker; memory has one switch. */
+body[data-theme='workbench'] #context .builtin-prompts,
+body[data-theme='workbench'] #context .workbench-context-main > label:has(> #history) {
+  display: none;
+}
+body[data-theme='workbench'] .workbench-presets button.armed {
+  border-color: var(--wb-accent);
+  color: var(--wb-accent);
+}
+/* Disclosures that are always open in Settings read as section headings. */
+body[data-theme='workbench'] #context :is(.notes-editor, .workbench-context-shelf .context-section) > summary {
+  pointer-events: none;
+  list-style: none;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  color: var(--wb-ink);
+}
+body[data-theme='workbench'] #context .workbench-context-shelf .context-section > summary {
+  font-size: var(--text-base);
+}
+body[data-theme='workbench'] #context :is(.notes-editor, .workbench-context-shelf .context-section) > summary::-webkit-details-marker {
+  display: none;
+}
+body[data-theme='workbench'] #context .notes-editor {
+  border-radius: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  margin: 22px 0 0;
+}
+body[data-theme='workbench'] #context .notes-editor > label:first-of-type {
+  margin-top: 6px;
+}
+body[data-theme='workbench'] #context .workbench-context-main > .inline {
+  margin: 14px 0 6px;
+}
+body[data-theme='workbench'] #settings-footer .context-settings-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+body[data-theme='workbench'] #settings-footer .context-settings-save [data-action='save_context'] {
+  background: none;
+  color: var(--wb-ink);
+}

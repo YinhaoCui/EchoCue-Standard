@@ -555,6 +555,38 @@ EN.update(
         '目录来源：内置预设，尚未验证可用性。': 'Catalog source: built-in presets; availability not verified.',
         '尚未获取本地模型目录，请刷新或手动填写模型 ID。': 'Local catalog not loaded. Refresh or enter a model ID.',
         '尚未获取账号模型目录，请刷新或手动填写模型 ID。': 'Account catalog not loaded. Refresh or enter a model ID.',
+        '尚未获取账号模型目录。可刷新模型，或在“模型高级选项”中填写模型 ID。': 'Model catalog not loaded. Refresh models, or enter a model ID under Model options.',
         '目录读取失败；保留原列表，请检查登录、Key 和网络，也可手动填写模型 ID。': 'Catalog refresh failed. Previous list retained; check login, key and network, or enter a model ID.',
+    }
+)
+
+# Usage & quota: official balances, API checks and usage ledgers built from fragments.
+EN.update(
+    {
+        '：': ': ',
+        '：本次 ': ': this session ',
+        '：请求 ': ': ',
+        ' 次\n': '\n',
+        'Kimi 中国站官方余额（': 'Kimi China official balance (',
+        ' 查询）：CNY 可用 ': ' checked): CNY available ',
+        ' 查询）：': ' checked):',
+        '，现金 ': ', cash ',
+        '，代金券 ': ', vouchers ',
+        'DeepSeek 官方余额（': 'DeepSeek official balance (',
+        '未知币种': 'Unknown currency',
+        ' 可用 ': ' available ',
+        '（充值 ': ' (top-up ',
+        '，赠金 ': ', granted ',
+        '）': ')',
+        '余额查询 HTTP ': 'Balance check HTTP ',
+        '，请检查 Key 和账号权限。': '. Check the key and account permissions.',
+        '余额查询连接失败，请稍后重试。': 'Could not connect to check the balance. Try again later.',
+        'DeepSeek：官方未返回余额明细。': 'DeepSeek: no balance details returned.',
+        'Kimi 官方未返回有效余额。': 'No valid balance returned.',
+        'Key 可访问目录；所选模型已列出。生成权限/余额/额度请再测试模型。': 'Key can read the catalog; the selected model is listed. Test the model to confirm generation access, balance and quota.',
+        'Key 可访问目录；所选模型未列出。生成权限/余额/额度请再测试模型。': 'Key can read the catalog; the selected model is not listed. Test the model to confirm generation access, balance and quota.',
+        '检测未通过，': 'check failed: ',
+        '模型请求成功（': 'Model request succeeded (',
+        ' 秒），用量已记录；不代表真实问答速度或免费额度。': ' s). Usage recorded; this does not reflect real answer speed or free quota.',
     }
 )

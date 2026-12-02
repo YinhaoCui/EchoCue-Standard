@@ -28,7 +28,7 @@ class Provider:
     cli: bool = False
     model_option: str = ''  # advanced option holding a CLI provider's model ID
     note: str = ''  # one-line description shown with the provider
-    model_note: str = '留空使用默认模型；也可输入模型 ID。'
+    model_note: str = ''  # provider-specific line added to the model hint
     images: bool = True  # screenshots can be attached to answers
     stateful: bool = False  # keeps a resumable conversation between answers
     default_model: str = '默认'  # label used when the CLI model is left empty

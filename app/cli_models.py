@@ -32,8 +32,16 @@ class CliModels:
             return '目录来源：内置预设，尚未验证可用性。'
         return '尚未获取账号模型目录，请刷新或手动填写模型 ID。'
 
+    def cli_row_note(self, provider, result=''):
+        """The one hint under the Settings model picker; the custom ID field is in Model options."""
+        if provider in self.cli_catalogs or provider in CLI_PRESETS:
+            parts = [self.cli_catalog_note(provider), result]
+        else:
+            parts = [result or '尚未获取账号模型目录。可刷新模型，或在“模型高级选项”中填写模型 ID。']
+        return ' '.join(part for part in [*parts, providers.get(provider).model_note] if part)
+
     def show_cli_model(self, provider):
-        self.cli_model_note.set(self.cli_catalog_note(provider) + ' ' + providers.get(provider).model_note)
+        self.cli_model_note.set(self.cli_row_note(provider))
 
     def default_cli_model(self):
         self.advanced[self.cli_key()].set('')
@@ -70,7 +78,7 @@ class CliModels:
             set_model_catalog(models)
         if self.provider.get() == provider:
             self.cli_model_note.set(
-                self.cli_catalog_note(provider) + ' ' + (error or f'已读取 {len(models)} 个模型；可用权限以账号为准。')
+                self.cli_row_note(provider, error or f'已读取 {len(models)} 个模型；可用权限以账号为准。')
             )
         if raw and not models:
             window = tk.Toplevel(self.root)

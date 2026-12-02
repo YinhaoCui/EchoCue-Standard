@@ -255,7 +255,7 @@ def format_codex_account(limits, usage):
             reset = window.get('resetsAt')
             try:
                 reset_text = (
-                    datetime.fromtimestamp(reset).astimezone().strftime('%Y-%m-%d %H:%M %Z') if reset else '未知'
+                    datetime.fromtimestamp(reset).astimezone().strftime('%Y-%m-%d %H:%M UTC%z') if reset else '未知'
                 )
             except (ValueError, OSError, OverflowError):
                 reset_text = '未知'
@@ -267,5 +267,5 @@ def format_codex_account(limits, usage):
         lines.append('服务未返回可用的额度窗口；剩余未知。')
     lifetime = (usage.get('summary') or {}).get('lifetimeTokens')
     lines.append(f'官方累计 token：{lifetime:,}' if isinstance(lifetime, int) else '官方累计 token：未提供。')
-    lines.append('更新时间：' + datetime.now().astimezone().strftime('%Y-%m-%d %H:%M:%S %Z'))
+    lines.append('更新时间：' + datetime.now().astimezone().strftime('%Y-%m-%d %H:%M:%S UTC%z'))
     return '\n'.join(lines)

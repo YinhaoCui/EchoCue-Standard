@@ -18,6 +18,9 @@
     'Text & colors': '文字与配色',
     'Start with a template, then edit the prompt for this session.': '选择模板后可继续编辑提示词，应用后用于本次会话。',
     'Context & scenes': '上下文与场景',
+    'Notes & reference': '资料与参考',
+    'Prompt templates': '提示词模板',
+    Scenes: '场景',
     'Template library': '模板库',
     'All answers': '全部回答',
     'Back to live': '回到实时',
@@ -170,6 +173,20 @@
   const library = $('prompt-template').closest('.prompt-library');
   const scenes = $('scene-picker').closest('.context-section');
   const memory = $('context-history').closest('.context-memory');
+  const shelfTitles = new Map([
+    [library.querySelector('summary'), 'Prompt templates'],
+    [scenes.querySelector('summary'), 'Scenes'],
+  ]);
+  function titleShelf(docked) {
+    for (const [summary, short] of shelfTitles) {
+      summary.dataset.dockedOriginal ??= summary.dataset.i;
+      summary.dataset.i = docked ? short : summary.dataset.dockedOriginal;
+      summary.textContent = t(summary.dataset.i);
+    }
+  }
+  // Settings shows the template chips, so the chips drive the hidden scenario picker.
+  const settingsSourceTools = $('context').querySelector(':scope > .inline');
+  const settingsSaveContext = $('context').querySelector('[data-action="save_context"]');
   const disclosureStates = new Map();
   const returnButton = make('button', 'quiet workbench-return', 'Return to listening');
   returnButton.onclick = () => view('listen');
@@ -309,10 +326,12 @@
         move(memory, contextMain);
         library.open = true;
         scenes.open = true;
+        titleShelf(true);
       } else {
         restore(library);
         restore(scenes);
         restore(memory);
+        titleShelf(false);
         for (const [el, open] of disclosureStates) el.open = open;
         disclosureStates.clear();
       }
@@ -324,7 +343,16 @@
     if (enabled()) {
       for (const child of [...$('context').children])
         if (child !== contextMain && child !== shelf && child !== templateBar) move(child, contextMain);
-      document.querySelector('#context .notes-editor').open = true;
+      const notesEditor = document.querySelector('#context .notes-editor');
+      notesEditor.open = true;
+      // Prompt, then the material it draws on, then the tools that add more material.
+      const notesTitle = notesEditor.querySelector('summary');
+      notesTitle.dataset.originalLabel ??= notesTitle.dataset.i;
+      notesTitle.dataset.i = 'Notes & reference';
+      notesTitle.textContent = t(notesTitle.dataset.i);
+      notesEditor.after(settingsSourceTools);
+      move(settingsSaveContext, contextApplyBar);
+      contextApplyBar.querySelector('button').after(settingsSaveContext);
       $('models').append($('caption-model-settings'));
       for (const [key, text] of Object.entries(sections)) {
         const nav = document.querySelector(`[data-section="${key}"]`);
@@ -335,6 +363,7 @@
         }
       }
     } else {
+      restore(settingsSaveContext);
       restore(contextApplyBar);
       for (const child of [...contextMain.children]) restore(child);
       captionHome.after($('caption-model-settings'));
@@ -437,18 +466,27 @@
       presets.replaceChildren(
         ...(s.prompt_presets || []).map((p) => {
           const button = make('button');
-          button.textContent = language === 'zh' ? p.name_zh : p.name;
+          button.dataset.name = button.textContent = language === 'zh' ? p.name_zh : p.name;
           button.onclick = () => {
-            const select = $('settings-builtin-prompt');
-            select.value = p.id;
-            select.dispatchEvent(new Event('change', { bubbles: true }));
-            $('settings-builtin-load').click();
-            $('instructions').focus();
+            const select = $('settings-builtin-prompt'),
+              load = $('settings-builtin-load');
+            // Changing the picker disarms the replace confirmation, so a second click must not change it.
+            if (select.value !== p.id) {
+              select.value = p.id;
+              select.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            load.click();
+            resetPresetChips();
+            if (load.textContent !== t('Use preset')) {
+              button.textContent = load.textContent;
+              button.classList.add('armed');
+            } else $('instructions').focus();
           };
           return button;
         }),
       );
     }
+    if ($('settings-builtin-load').textContent === t('Use preset')) resetPresetChips();
     if (
       s.navigation_request?.section === 'shortcuts' &&
       document.body.dataset.view === 'settings' &&
@@ -459,6 +497,12 @@
       selectSection('shortcuts');
     }
     updateFollow();
+  }
+  function resetPresetChips() {
+    for (const chip of presets.querySelectorAll('.armed')) {
+      chip.classList.remove('armed');
+      chip.textContent = chip.dataset.name;
+    }
   }
   window.workbench = { render, themeChanged, syncContext, selectSection };
   themeChanged();

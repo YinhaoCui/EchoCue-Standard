@@ -143,7 +143,7 @@ class SpeedTestUI:
             mode=self.speed_mode.get(),
             fast=self.speed_fast.get(),
             busy=getattr(self, 'speed_busy', False),
-            status=self.speed_status.get(),
+            status=self.locale.t(self.speed_status.get()),
             results=getattr(self, 'speed_results', []),
         )
 

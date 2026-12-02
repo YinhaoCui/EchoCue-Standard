@@ -794,8 +794,8 @@ function render(s) {
         ? '平台默认模型'
         : 'Provider default'
       : language === 'zh'
-        ? '选择或输入模型 ID'
-        : 'Choose or enter a model ID';
+        ? '选择模型'
+        : 'Choose a model';
     choose('model-picker', [{ value: '', text: emptyLabel }, ...models], s.model || '');
   }
   choose('effort', s.efforts, s.effort);

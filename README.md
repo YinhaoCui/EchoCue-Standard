@@ -8,7 +8,7 @@
 
 System audio, your microphone, reference material, and multiple AI models in one Windows desktop workspace.
 
-[![Version](https://img.shields.io/badge/Version-1.0.2-2d847a)](https://github.com/YinhaoCui/EchoCue-Standard/releases/latest)
+[![Release](https://img.shields.io/github/v/release/YinhaoCui/EchoCue-Standard?label=Release)](https://github.com/YinhaoCui/EchoCue-Standard/releases/latest)
 [![Windows build](https://github.com/YinhaoCui/EchoCue-Standard/actions/workflows/windows.yml/badge.svg)](https://github.com/YinhaoCui/EchoCue-Standard/actions/workflows/windows.yml)
 ![Platform](https://img.shields.io/badge/Windows-x64-0078D4)
 ![Interface languages](https://img.shields.io/badge/UI-English%20%7C%20中文-2563EB)
@@ -19,7 +19,7 @@ System audio, your microphone, reference material, and multiple AI models in one
 
 </div>
 
-Current version: **1.0.2**. Install with `EchoCue-Standard-1.0.2-Setup-x64.exe`, or extract the portable download and open `EchoCue.exe`.
+Install with `EchoCue-Standard-<version>-Setup-x64.exe`, or extract the portable download and open `EchoCue.exe`.
 
 ## Why EchoCue?
 
@@ -123,6 +123,8 @@ Model availability, image input, reasoning controls, and session reuse vary by p
 | --- | --- |
 | `Ctrl + Alt + Space` | Create an answer task |
 | `Ctrl + Alt + T` | Toggle always on top |
+| `Ctrl + Alt + L` | Start, pause or resume transcription |
+| `Ctrl + Alt + S` | Capture the screen |
 
 
 ## FAQ
@@ -153,12 +155,8 @@ Yes. Change the interface language in settings and set caption and answer langua
 | --- | --- |
 | [User guide](docs/USER_GUIDE.md) | Startup, audio, answer tasks, context, and sessions |
 | [Meeting assistance](docs/MEETING_ASSISTANCE.md) | Automatic answers, speaker labels, scenes, and recaps |
-| [Interface guide](docs/GLASS_UI.md) | Floating workspace, backgrounds, and window controls |
 | [Long questions and Quick Q&A](docs/LONG_QUESTIONS.md) | Manual submission and prediction policy |
-| [Context preparation](docs/CONTEXT_PREPARATION.md) | Preparation, session reuse, and reasoning controls |
-| [Interface language](docs/UI_LANGUAGE.md) | Interface, transcript, and answer languages |
-| [Token optimizations and pause/resume](docs/TOKEN_OPTIMIZATIONS.md) | Context, image, and translation caching |
-| [Documentation index](docs/README.md) | More guides, benchmarks, and historical validation |
+| [Documentation index](docs/README.md) | All guides and release notes |
 | [Changelog](CHANGELOG.md) | Version changes |
 
 ## Development
@@ -211,11 +209,11 @@ A diagnostic log is written to `data/logs/ai-listener.log` (rotated at 1 MB, thr
 | `app/` | Python backend and web UI |
 | `tests/`, `tests_ui/` | Backend and UI tests |
 | `tools/` | Setup, build, packaging, and development tools |
-| `docs/` | Guides, release notes, and validation records |
+| `docs/` | Guides and release notes |
 | `runtime/`, `vendor/` | Local models, runtime assets, and dependencies |
 | `data/`, `work/` | Local data and temporary files excluded from version control |
 
-[Windows CI](https://github.com/YinhaoCui/EchoCue-Standard/actions/workflows/windows.yml) tests and builds on pushes to `main`, pull requests, and manual dispatch. To publish, update `VERSION` and its `docs/releases/<version>.md`. After a successful `main` build, the workflow publishes the ZIP and SHA-256 checksum, leaving existing releases unchanged. Pull requests never publish.
+[Windows CI](https://github.com/YinhaoCui/EchoCue-Standard/actions/workflows/windows.yml) tests and builds on pushes to `main`, pull requests, and manual dispatch. To publish, update `VERSION` and its `docs/releases/<version>.md`. After a successful `main` build, the workflow creates a draft release with the ZIP, installer and SHA-256 checksums; existing releases are left unchanged. Review the draft before publishing it. Pull requests never publish.
 
 </details>
 

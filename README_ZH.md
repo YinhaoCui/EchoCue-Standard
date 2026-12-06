@@ -4,7 +4,7 @@
 
 # EchoCue Standard
 
-Windows 安装版：运行 `EchoCue-Standard-1.0.2-Setup-x64.exe`，从开始菜单或可选桌面快捷方式启动。通过 Windows 设置 → 应用 → 已安装的应用卸载。安装版的配置和会话保存在 `%LOCALAPPDATA%\EchoCue Standard`，升级和卸载均保留数据。安装包包含 Python、依赖和转录模型；缺少 WebView2 时会联网安装微软运行时。安装包不包含个人密钥、配置或会话。
+Windows 安装版：运行 `EchoCue-Standard-<version>-Setup-x64.exe`，从开始菜单或可选桌面快捷方式启动。通过 Windows 设置 → 应用 → 已安装的应用卸载。安装版的配置和会话保存在 `%LOCALAPPDATA%\EchoCue Standard`，升级和卸载均保留数据。安装包包含 Python、依赖和转录模型；缺少 WebView2 时会联网安装微软运行时。安装包不包含个人密钥、配置或会话。
 
 ### 实时听写，随时应答。
 
@@ -21,7 +21,7 @@ Windows 安装版：运行 `EchoCue-Standard-1.0.2-Setup-x64.exe`，从开始菜
 
 </div>
 
-当前源码版本：**1.0.2**。完整解压便携包后，请打开 `EchoCue.exe`。
+完整解压便携包后，请打开 `EchoCue.exe`。
 
 ## 为什么做 EchoCue？
 
@@ -120,6 +120,8 @@ CLI 通道沿用各自配置的身份验证与计费方式。应用不会自动�
 | --- | --- |
 | `Ctrl + Alt + Space` | 创建回答任务 |
 | `Ctrl + Alt + T` | 切换置顶 |
+| `Ctrl + Alt + L` | 开始、暂停或继续转录 |
+| `Ctrl + Alt + S` | 截取屏幕 |
 
 
 ## 常见问题
@@ -152,12 +154,8 @@ CLI 通道沿用各自配置的身份验证与计费方式。应用不会自动�
 | --- | --- |
 | [用户指南](docs/USER_GUIDE.md) | 启动、音频、回答任务、上下文与会话 |
 | [会议辅助](docs/MEETING_ASSISTANCE.md) | 自动回答、说话人标签、场景与会议回顾 |
-| [界面说明](docs/GLASS_UI.md) | 悬浮工作区、背景与窗口操作 |
 | [长问题与快速问答](docs/LONG_QUESTIONS.md) | 手动提交与预测策略 |
-| [上下文预准备](docs/CONTEXT_PREPARATION.md) | 预准备、会话复用与推理控制 |
-| [语言设置](docs/UI_LANGUAGE.md) | 界面、转录与回答语言 |
-| [用量优化与暂停恢复](docs/TOKEN_OPTIMIZATIONS.md) | 上下文、图片和翻译缓存 |
-| [文档索引](docs/README.md) | 更多指南、基准与历史验证记录 |
+| [文档索引](docs/README.md) | 全部指南与版本说明 |
 | [更新日志](CHANGELOG.md) | 版本变更 |
 
 ## 本地开发
@@ -200,11 +198,11 @@ python tools/package_release.py
 | `app/` | Python 后端与 Web 界面 |
 | `tests/`、`tests_ui/` | 后端与界面测试 |
 | `tools/` | 安装、构建、打包与开发工具 |
-| `docs/` | 使用指南、版本说明与验证记录 |
+| `docs/` | 使用指南与版本说明 |
 | `runtime/`、`vendor/` | 本地模型、运行资源与依赖 |
 | `data/`、`work/` | 本地数据与临时文件，不提交到仓库 |
 
-[Windows CI](https://github.com/YinhaoCui/EchoCue-Standard/actions/workflows/windows.yml) 在 `main` 推送、Pull Request 和手动触发时运行测试与构建。发布新版本时更新 `VERSION` 与对应的 `docs/releases/<version>.md`；`main` 构建通过后发布 ZIP 和 SHA-256 校验文件，已有 Release 保持不变。Pull Request 不发布版本。
+[Windows CI](https://github.com/YinhaoCui/EchoCue-Standard/actions/workflows/windows.yml) 在 `main` 推送、Pull Request 和手动触发时运行测试与构建。发布新版本时更新 `VERSION` 与对应的 `docs/releases/<version>.md`；`main` 构建通过后创建包含 ZIP、安装程序和 SHA-256 校验文件的 Release 草稿，已有 Release 保持不变；检查草稿后再发布。Pull Request 不发布版本。
 
 </details>
 

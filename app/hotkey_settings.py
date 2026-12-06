@@ -65,6 +65,37 @@ def validate(values):
     return result
 
 
+def load(saved):
+    """Merge saved shortcuts onto DEFAULTS without discarding the user's keys.
+
+    An action missing from older settings gets its default, or the same key
+    with Shift added when the user already uses the default elsewhere, or no
+    shortcut if both are taken. An unreadable entry falls back to its default.
+    Only saved data that is unusable as a whole resets everything.
+    """
+    if not isinstance(saved, dict):
+        return dict(DEFAULTS)
+    result = {}
+    for action in DEFAULTS:
+        if action in saved:
+            value = saved[action]
+            try:
+                result[action] = parse(value)[0] if value.strip() else ''
+            except (ValueError, TypeError, AttributeError):
+                pass
+    used = [value for value in result.values() if value]
+    if len(set(used)) != len(used):
+        return dict(DEFAULTS)
+    for action, default in DEFAULTS.items():
+        if action not in result:
+            shifted = default.replace('Ctrl+Alt+', 'Ctrl+Alt+Shift+', 1)
+            result[action] = next((c for c in (default, shifted) if c not in result.values()), '')
+    try:
+        return validate(result)
+    except ValueError:
+        return dict(DEFAULTS)
+
+
 def taken_elsewhere(value, own=()):
     """True when another program already holds this shortcut.
 
@@ -83,7 +114,7 @@ def taken_elsewhere(value, own=()):
 class HotkeySettings:
     def init_hotkeys(self):
         try:
-            self.hotkeys = validate(self.saved.get('hotkeys', DEFAULTS))
+            self.hotkeys = load(self.saved.get('hotkeys', DEFAULTS))
         except (ValueError, TypeError, AttributeError):
             self.hotkeys = dict(DEFAULTS)
         self.hotkey_registration_note = tk.StringVar(value='等待快捷键注册')

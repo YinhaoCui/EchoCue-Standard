@@ -139,7 +139,7 @@
 - Remove the legacy main-interface entry and fallback; retain backend/native-dialog dependencies.
 - Package WebView dependencies and extend portable smoke checks. Personal settings, keys, sessions and diagnostics remain excluded.
 
-See [release notes](docs/releases/2026.10.20.md) for installation and validation limitations.
+The 2026.10.20 release notes describe installation and validation limitations.
 
 ## Earlier releases
 

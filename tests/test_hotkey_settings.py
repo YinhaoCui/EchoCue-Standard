@@ -1,5 +1,27 @@
 import unittest
-from hotkey_settings import parse, validate, DEFAULTS, taken_elsewhere, PROBE_ID
+from hotkey_settings import parse, validate, load, DEFAULTS, taken_elsewhere, PROBE_ID
+
+
+class HotkeyLoadTests(unittest.TestCase):
+    def test_new_default_that_clashes_with_saved_key_keeps_user_shortcuts(self):
+        # Older settings predate 'transcription' and 'capture_screen'; the user took their defaults.
+        old = dict(DEFAULTS, hotkey='Ctrl+Alt+L', topmost='Ctrl+Alt+S')
+        del old['transcription'], old['capture_screen']
+        loaded = load(old)
+        self.assertEqual((loaded['hotkey'], loaded['topmost']), ('Ctrl+Alt+L', 'Ctrl+Alt+S'))
+        self.assertEqual((loaded['transcription'], loaded['capture_screen']), ('Ctrl+Alt+Shift+L', 'Ctrl+Alt+Shift+S'))
+        self.assertEqual(validate(loaded), loaded)
+
+    def test_both_candidates_taken_leaves_the_new_action_unbound(self):
+        old = dict(DEFAULTS, hotkey='Ctrl+Alt+L', topmost='Ctrl+Alt+Shift+L')
+        del old['transcription']
+        self.assertEqual(load(old)['transcription'], '')
+
+    def test_bad_entries_fall_back_and_only_unusable_data_resets(self):
+        self.assertEqual(load(dict(DEFAULTS, topmost='nonsense'))['topmost'], DEFAULTS['topmost'])
+        self.assertEqual(load(dict(DEFAULTS, topmost='')), dict(DEFAULTS, topmost=''))
+        self.assertEqual(load(dict(DEFAULTS, topmost=DEFAULTS['hotkey'])), DEFAULTS)
+        self.assertEqual(load(None), DEFAULTS)
 
 
 class HotkeyValidationTests(unittest.TestCase):

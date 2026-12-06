@@ -19,7 +19,7 @@ Settings now use a single column with separate navigation for models, audio, mee
 Settings groups model, audio, context and preferences controls in one page. Prepare enters the listening page without clearing the session. Drag an empty area of the top capsule to move the window. Use Settings to return to configuration. The old main-interface entry has been removed; some tools still use native dialogs.
 
 
-Background choices in Preferences are translucent color, frosted surface and opaque. Frosted surface is a tinted material, not desktop blur. See [interface notes](GLASS_UI.md).
+Background choices in Preferences are translucent color, frosted surface and opaque. Frosted surface is a tinted material, not desktop blur.
 
 Resize the window from any outer edge or corner; there is no visible corner badge. In Classic Glass, drag a panel's left or right edge to change its width. In wide Midnight Studio, the transcript's right edge and the answer's left edge move the shared divider; their outer edges resize the window. Old independent panel widths do not create gaps in the two-column layout. Keyboard focus highlights the divider and supports arrow-key adjustments; double-click resets it. Horizontal bars in the stacked layout adjust panel heights.
 
@@ -71,7 +71,7 @@ Refresh the provider's model directory, choose a listed model, or enter a compat
 
 A successful API refresh replaces built-in presets, including when the server returns no models. The selector retains chat-compatible entries; existing category descriptions only order and describe returned models. On failure, the last successful catalog for the same key and service address stays available, or unverified presets are shown if no catalog has been fetched. Catalogs are cached for this run only, and their source is shown beside the selector. LM Studio has no built-in model IDs. A saved or manually entered model remains selected even if the catalog no longer lists it, with an explicit label; it is not automatically replaced. Catalog visibility does not establish generation access. Claude Code's speed-test selector also reads the CLI catalog instead of always loading fixed aliases.
 
-Reasoning effort and the reasoning toggle use verified model-specific capabilities. Some models always reason and cannot truly disable it. Unknown model capabilities retain service defaults rather than sending guessed parameters. See [context preparation](CONTEXT_PREPARATION.md) for session and adapter details.
+Reasoning effort and the reasoning toggle use verified model-specific capabilities. Some models always reason and cannot truly disable it. Unknown model capabilities retain service defaults rather than sending guessed parameters.
 
 Antigravity uses its local CLI account, independently of Gemini API credit. An IDE login does not necessarily authenticate the CLI. Claude Code follows its configured authentication and billing method. LM Studio needs a running local server. DeepSeek uses API requests, not automated private website endpoints.
 

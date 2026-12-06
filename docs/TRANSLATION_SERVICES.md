@@ -1,21 +1,21 @@
-# 字幕专用翻译服务
+# Caption translation services
 
-字幕翻译可独立选择大模型，或内置免 Key 的 DeepL、谷歌翻译、微软翻译。回答平台、回答模型和问答上下文不受影响。入口为工作台「设置 → 模型与连接 → 字幕翻译模型」；经典界面位于「音频与转录」。
+Caption translation can use its own language model, or one of three built-in services that need no key: DeepL, Google Translate and Microsoft Translator. The answer provider, answer model and answer context are not affected. Choose it under Settings → Audio & transcription → Caption translation model.
 
-## 内置免 Key 翻译
+## Built-in services without a key
 
-选择 `DeepL（内置免 Key）`、`谷歌翻译（内置免 Key）` 或 `微软翻译（内置免 Key）`，即可使用。英文界面对应 `DeepL (built-in)`、`Google Translate (built-in)`、`Microsoft Translator (built-in)`。
+Select `DeepL（内置免 Key）`, `谷歌翻译（内置免 Key）` or `微软翻译（内置免 Key）`. The English interface shows them as `DeepL (built-in)`, `Google Translate (built-in)` and `Microsoft Translator (built-in)`.
 
-这三个实现直接通过 HTTPS 请求上游，不启动独立软件，不需要 API Key。它们使用非官方接口，可用性和限流可能变化。遇到 HTTP 429 时，应用会暂停该平台的后续请求至少 60 秒，避免持续重试。没有自动切换平台。
+These clients call the upstream service directly over HTTPS. They start no separate program and need no API key. They use unofficial endpoints, so availability and rate limits can change. After an HTTP 429 response the app pauses further requests to that service for at least 60 seconds instead of retrying. It does not switch services automatically.
 
-支持中文、英文和中英双语字幕。长文本按最多 1500 个 UTF-16 单元完整分段送译，沿用字幕预译、队列和过期结果保护。英文原文生成双语字幕时复用原文，只请求中文翻译。
+Chinese, English and Chinese + English captions are supported. Long text is sent in complete segments of at most 1500 UTF-16 units, with the existing caption pre-translation, queue and stale-result protection. For bilingual captions from English source text, the source is reused and only the Chinese translation is requested.
 
-## 已移除的接入方式
+## Removed integrations
 
-独立 `DLX` 服务和 `Google Cloud Translation` 付费接口已从平台列表、设置和调用路径移除，安装包也不再收录 DLX 组件。旧 DLX 选择迁移为内置 DeepL；旧 Google Cloud 选择迁移为内置谷歌翻译，并清除已失效的专用模型选择。旧令牌和 Cloud Key 不再读取或保存。
+The standalone `DLX` service and the paid `Google Cloud Translation` API were removed from the provider list, settings and call paths, and the installer no longer includes DLX. A saved DLX choice migrates to built-in DeepL; a saved Google Cloud choice migrates to built-in Google Translate and clears its model selection. Old tokens and Cloud keys are no longer read or saved.
 
-内置 DeepL 的协议参考 [DLX](https://github.com/OwO-Network/DLX)，其 MIT 许可证保留在 `docs/DLX_LICENSE.txt`。内置谷歌和微软的参考项目许可证保留在 `docs/DEEPSEEK_HARNESS_LICENSE.txt`。历史测速文档描述当时的测试结果，不代表已移除服务仍可选择。
+The built-in DeepL client follows the [DLX](https://github.com/OwO-Network/DLX) protocol; its MIT license is kept in `docs/DLX_LICENSE.txt`. The licenses of the reference projects for the built-in Google and Microsoft clients are kept in `docs/DEEPSEEK_HARNESS_LICENSE.txt`.
 
-## 验证范围
+## What the tests cover
 
-自动测试覆盖请求格式、双语、取消、错误提示、长文本完整性、429 冷却、平台选择与回答隔离、旧设置迁移、移除控件和打包排除 DLX。历史真实接口测速见 `BUILTIN_TRANSLATION_BENCHMARK_2026-11-01.md`；请求时间不能代表语音到字幕的完整延迟。
+Automated tests cover request format, bilingual output, cancellation, error messages, long-text completeness, the 429 cool-down, service selection and isolation from answers, migration of old settings, removed controls and the DLX packaging exclusion. They do not check live access to the unofficial endpoints, and request time is not the full speech-to-caption latency.

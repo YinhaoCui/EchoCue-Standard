@@ -504,6 +504,31 @@ class ListenPageTests(unittest.TestCase):
         self.page.locator('#meeting-settings').scroll_into_view_if_needed()
         self.page.screenshot(path=str(WEB.parent.parent / 'work/meeting-ui-settings.png'))
 
+    def test_text_that_arrives_during_settings_is_followed_on_return(self):
+        at_bottom = (
+            '(id) => { const e=document.getElementById(id); return e.scrollHeight-e.scrollTop-e.clientHeight<60 }'
+        )
+        self.assertTrue(self.page.evaluate(at_bottom, 'transcript'))
+        self.page.click('.listen-toolbar [data-view="settings"]')
+        with self.bridge.lock:
+            self.bridge.state['transcript'] += 'Spoken while away. ' * 200
+            self.bridge.publish()
+        self.page.wait_for_function("current.transcript.includes('Spoken while away')")
+        self.page.click('button.nav[data-view="listen"]')
+        self.assertTrue(self.page.evaluate(at_bottom, 'transcript'))
+        # A reader who scrolled up on purpose stays where they were.
+        self.page.evaluate("document.getElementById('transcript').scrollTop = 0")
+        self.page.click('.listen-toolbar [data-view="settings"]')
+        self.page.click('button.nav[data-view="listen"]')
+        self.assertEqual(self.page.evaluate("document.getElementById('transcript').scrollTop"), 0)
+
+    def test_context_panel_and_menus_are_solid(self):
+        self.page.click('#context-toggle')
+        self.page.click('#layout-button')
+        for selector in ('#context-drawer', '#layout-menu'):
+            color = self.page.evaluate('(s) => getComputedStyle(document.querySelector(s)).backgroundColor', selector)
+            self.assertTrue(color.startswith('rgb('), '%s is see-through: %s' % (selector, color))
+
     @classmethod
     def tearDownClass(cls):
         cls.browser.close()

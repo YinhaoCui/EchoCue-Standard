@@ -131,6 +131,18 @@ const translations = {
   Window: '窗口',
   Session: '会话',
   'Preset name': '预设名称',
+  'Drag to resize': '拖动调整大小',
+  Close: '关闭',
+  Minimize: '最小化',
+  Maximize: '最大化',
+  'Drag window': '拖动窗口',
+  Workspace: '工作区',
+  'Workspace navigation': '工作区导航',
+  'Close context': '关闭上下文',
+  'Resize toolbar': '调整工具栏高度',
+  'Resize width': '调整宽度',
+  'Answer tasks': '回答任务',
+  Prompt: '提示词',
   Default: '默认',
   Compact: '紧凑',
   'Large text': '大字',
@@ -208,7 +220,10 @@ function setLanguage(value) {
   document.documentElement.lang = value;
   document.querySelectorAll('[data-i]').forEach((el) => (el.textContent = t(el.dataset.i)));
   // Toolbar buttons may collapse to icons; keep their names as tooltips.
-  document.querySelectorAll('.listen-toolbar [data-i]').forEach((el) => (el.title = el.textContent));
+  // A button that has since moved out of the toolbar keeps its tooltip, so that one follows the language too.
+  document
+    .querySelectorAll('.listen-toolbar [data-i], [data-i][data-tip]')
+    .forEach((el) => (el.title = el.textContent));
   document
     .querySelectorAll('[data-title]')
     .forEach(
@@ -219,6 +234,18 @@ function setLanguage(value) {
   $('preset-name').placeholder = t('Preset name');
   presetSignature = '';
   $('model').placeholder = t('Default model');
+  ['context-resize', 'resize-grip'].forEach((id) => ($(id).title = t('Drag to resize')));
+  // Names read by screen readers follow the language too. data-aria keeps the English
+  // original; a name other code has replaced since then is read afresh.
+  document.querySelectorAll('[aria-label]').forEach((el) => {
+    const now = el.getAttribute('aria-label');
+    let source = el.dataset.aria;
+    if (!source || (now !== source && now !== translations[source])) source = now;
+    if (translations[source]) {
+      el.dataset.aria = source;
+      el.setAttribute('aria-label', t(source));
+    } else delete el.dataset.aria;
+  });
   document.querySelectorAll('[data-font]').forEach((el) => {
     el.title = t(el.dataset.step < 0 ? 'Smaller text' : 'Larger text');
     el.setAttribute('aria-label', el.title);
@@ -249,10 +276,18 @@ function input(id, value) {
   if (document.activeElement !== el && !pending.has(id) && !window.contextEditor?.isDirty(id)) el.value = value ?? '';
 }
 function view(name) {
+  // A hidden panel cannot scroll, so text that arrives while Settings is open would leave
+  // the reader behind for good. Remember who was following and catch up on return.
+  const panes = ['transcript', 'output'].map($);
+  if (!$('listen').hidden) panes.forEach((el) => (el._follow = el.scrollHeight - el.scrollTop - el.clientHeight < 60));
   document.body.dataset.view = name;
   $(name === 'listen' ? 'listen-status' : 'settings-status').appendChild(document.querySelector('.statusbar'));
   $('settings').hidden = name !== 'settings';
   $('listen').hidden = name !== 'listen';
+  if (name === 'listen')
+    panes.forEach((el) => {
+      if (el._follow !== false) el.scrollTop = el.scrollHeight;
+    });
   document.querySelectorAll('[data-view]').forEach((el) => el.classList.toggle('active', el.dataset.view === name));
   window.workbench?.syncContext();
 }

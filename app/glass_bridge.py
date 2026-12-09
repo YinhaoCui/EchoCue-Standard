@@ -347,9 +347,7 @@ class GlassBridge:
             usage=a.locale.t(usage_lines(rows, a.session_id)),
             diagnostics=dict(
                 speed=a.inline_speed_state() if hasattr(a, 'inline_speed_state') else None,
-                api=dict(
-                    busy=getattr(a, 'check_busy', False), report=a.locale.t(getattr(a, 'inline_api_report', ''))
-                ),
+                api=dict(busy=getattr(a, 'check_busy', False), report=a.locale.t(getattr(a, 'inline_api_report', ''))),
                 quota=dict(
                     codex=a.locale.t(getattr(a, 'codex_quota_text', '')),
                     deepseek=a.locale.t(getattr(a, 'deepseek_balance_text', '')),

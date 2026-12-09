@@ -131,7 +131,8 @@
   padding: 8px 10px;
 }
 body[data-view='listen'] #context-drawer.glass {
-  background: rgba(var(--listen-rgb, 32, 57, 80), max(0.97, var(--listen-alpha, 0.88))) !important;
+  /* Always solid: the panel sits on top of large reading text. */
+  background: rgb(var(--listen-rgb, 32, 57, 80)) !important;
 }
 #context-drawer .context-footer p {
   min-height: 21px;
@@ -3134,12 +3135,13 @@ body[data-theme='workbench'][data-view='listen'] .menu.popup {
     overflow: auto;
     display: flex;
   }
+  /* Small enough that the toolbar stays on screen at the minimum window size. */
   body[data-theme='workbench'] .transcript-panel {
-    min-height: 180px;
+    min-height: 140px;
     flex: 1;
   }
   body[data-theme='workbench'] .answer-panel {
-    min-height: 250px;
+    min-height: 220px;
     flex: 1.5;
   }
   body[data-theme='workbench'] .listen-toolbar {
@@ -4423,7 +4425,10 @@ body[data-theme='workbench'] #context :is(.notes-editor, .workbench-context-shel
 body[data-theme='workbench'] #context .workbench-context-shelf .context-section > summary {
   font-size: var(--text-base);
 }
-body[data-theme='workbench'] #context :is(.notes-editor, .workbench-context-shelf .context-section) > summary::-webkit-details-marker {
+body[data-theme='workbench']
+  #context
+  :is(.notes-editor, .workbench-context-shelf .context-section)
+  > summary::-webkit-details-marker {
   display: none;
 }
 body[data-theme='workbench'] #context .notes-editor {
@@ -4447,4 +4452,59 @@ body[data-theme='workbench'] #settings-footer .context-settings-save {
 body[data-theme='workbench'] #settings-footer .context-settings-save [data-action='save_context'] {
   background: none;
   color: var(--wb-ink);
+}
+
+/* Menus sit on top of reading text and controls, so they are solid like the context panel. */
+body[data-view='listen']:not([data-theme='workbench']) :is(.menu, .menu.popup) {
+  background: rgb(var(--chrome-rgb)) !important;
+}
+/* A fade at the bottom edge while more of a menu is below; gone at the end and when it all fits. */
+.menu::after {
+  content: '';
+  display: block;
+  position: sticky;
+  bottom: -8px;
+  height: 32px;
+  margin-top: -32px;
+  pointer-events: none;
+  opacity: 0;
+  background: inherit;
+  mask-image: linear-gradient(transparent, #000);
+  animation: menu-more linear both;
+  animation-timeline: scroll(nearest);
+}
+@keyframes menu-more {
+  0%,
+  92% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+/* Classic panels in a narrow window: the transparency slider gives way instead of sliding under
+   its neighbours, and the transcript heading stays on one row so the transcript keeps its room. */
+@container (max-width: 820px) {
+  .listen-toolbar > .inline > .transparency-control {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .listen-toolbar > .inline > .transparency-control input {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto;
+  }
+  .listen-toolbar > .inline > .transparency-control output {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  body[data-theme='classic'] .transcript-panel .language-control > span {
+    display: none;
+  }
+}
+/* A long section name wraps onto a second line; the button grows with it instead of spilling out. */
+body[data-theme='workbench'] .settings-page aside > .side {
+  height: auto !important;
+  padding-block: 5px !important;
 }

@@ -221,7 +221,6 @@ class ProviderTableRatchet(unittest.TestCase):
 
     BASELINE = {
         'account_support.py': 1,
-        'answer_jobs.py': 3,
         'answer_runner.py': 1,
         'api_clients.py': 12,
         'audio_answer.py': 13,
@@ -229,9 +228,6 @@ class ProviderTableRatchet(unittest.TestCase):
         'glass_bridge.py': 3,
         'kiro_support.py': 1,
         'model_catalog.py': 12,
-        'reasoning_support.py': 15,
-        'speed_test.py': 2,
-        'usage_ui.py': 10,
     }
 
     def test_provider_name_literals_do_not_spread(self):

@@ -14,16 +14,18 @@ from tkinter import ttk
 import uuid
 
 
+_user32 = ctypes.WinDLL('user32', use_last_error=True)
+_user32.GetForegroundWindow.restype = wintypes.HWND
+_user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+_user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+
+
 def foreground_window():
-    api = ctypes.WinDLL('user32', use_last_error=True)
-    api.GetForegroundWindow.restype = wintypes.HWND
-    api.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
-    api.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
-    handle = api.GetForegroundWindow()
+    handle = _user32.GetForegroundWindow()
     process = wintypes.DWORD()
-    api.GetWindowThreadProcessId(handle, ctypes.byref(process))
+    _user32.GetWindowThreadProcessId(handle, ctypes.byref(process))
     title = ctypes.create_unicode_buffer(1024)
-    api.GetWindowTextW(handle, title, len(title))
+    _user32.GetWindowTextW(handle, title, len(title))
     if handle and process.value != os.getpid():
         return {'handle': int(handle), 'process': process.value, 'title': title.value or '未命名窗口'}
 
@@ -172,6 +174,9 @@ class Screenshots:
             return
         if any(existing['data'] == item['data'] for existing in self.context_images):
             self.status.set('截图内容未变化，已复用现有截图。')
+            return
+        if len(self.context_images) >= 20:
+            self.status.set('上下文截图最多保留 20 张，请先移除不需要的截图。')
             return
         self.context_images.append(item)
         self.context_changed()

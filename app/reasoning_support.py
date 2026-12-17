@@ -9,7 +9,7 @@ DEFAULT = '自动'
 
 def choices(provider, model, codex_caps=None):
     base = [DEFAULT, '服务默认']
-    if provider == 'Meta Muse' and model.startswith(('muse-spark-', 'muse-wonder-')):
+    if provider == providers.META and model.startswith(('muse-spark-', 'muse-wonder-')):
         return (
             base
             + ['minimal', 'low', 'medium', 'high', 'xhigh']
@@ -19,19 +19,19 @@ def choices(provider, model, codex_caps=None):
         return base + ['low', 'medium', 'high']
     if provider in (providers.CLAUDE, providers.KIRO):
         return base + ['low', 'medium', 'high', 'xhigh', 'max']
-    if provider == 'Codex':
+    if provider == providers.CODEX:
         levels = (codex_caps or {}).get(model)
         return base + (levels if levels is not None else ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'])
-    if provider == 'Kimi':
+    if provider == providers.KIMI:
         if model == 'kimi-k3':
             return base + ['low', 'high', 'max']
         if model in ('kimi-k2.5', 'kimi-k2.6'):
             return base + ['关闭', '开启']
-    if provider == 'DeepSeek' and model in ('deepseek-flash', 'deepseek-v4-flash', 'deepseek-v4-pro'):
+    if provider == providers.DEEPSEEK and model in ('deepseek-flash', 'deepseek-v4-flash', 'deepseek-v4-pro'):
         return base + ['关闭', 'low', 'high', 'max']
-    if provider == '通义千问（北京）' and model.startswith(('qwen3.8-', 'qwen3.7-', 'qwen3.6-', 'qwen3.5-')):
+    if provider == providers.QWEN and model.startswith(('qwen3.8-', 'qwen3.7-', 'qwen3.6-', 'qwen3.5-')):
         return base + ['关闭', '开启', '预算 1024', '预算 4096', '预算 8192', '预算 16384', '预算 32768']
-    if provider == 'Gemini':
+    if provider == providers.GEMINI:
         if model in ('gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro'):
             return (
                 base
@@ -50,24 +50,24 @@ def parameters(provider, model, selection):
         return {}
     if selection not in choices(provider, model):
         raise ValueError('当前模型不支持所选思考设置。')
-    if provider == 'Meta Muse':
+    if provider == providers.META:
         return {'reasoning_effort': selection}
-    if provider == 'Kimi' and model == 'kimi-k3':
+    if provider == providers.KIMI and model == 'kimi-k3':
         return {'reasoning_effort': selection}
-    if provider == 'DeepSeek':
+    if provider == providers.DEEPSEEK:
         return (
             {'thinking': {'type': 'disabled'}}
             if selection == '关闭'
             else {'thinking': {'type': 'enabled'}, 'reasoning_effort': selection}
         )
-    if provider == 'Kimi':
+    if provider == providers.KIMI:
         return {'thinking': {'type': 'enabled' if selection == '开启' else 'disabled'}}
-    if provider == '通义千问（北京）':
+    if provider == providers.QWEN:
         value = {'enable_thinking': selection != '关闭'}
         if selection.startswith('预算 '):
             value['thinking_budget'] = int(selection.split()[1])
         return value
-    if provider == 'Gemini':
+    if provider == providers.GEMINI:
         if selection == '关闭':
             return {'thinkingBudget': 0}
         if selection.startswith('预算 '):
@@ -128,12 +128,16 @@ class ReasoningState:
         selected = self.reasoning_settings.get(provider + '|' + model, DEFAULT)
         self.reasoning_selection.set(selected if selected in values else DEFAULT)
         self.reasoning_note.set(
-            ('原生接口按模型能力应用思考开关；旧接口由服务控制' if provider == 'LM Studio' else '由模型或本地服务控制')
+            (
+                '原生接口按模型能力应用思考开关；旧接口由服务控制'
+                if provider == providers.LM_STUDIO
+                else '由模型或本地服务控制'
+            )
             if len(values) == 2
             else (
                 '刷新模型目录可获取该模型支持的档位'
-                if provider == 'Codex' and model not in self.codex_capabilities
-                else ('自动使用 CLI 默认强度' if provider == 'Codex' else '自动跟随回答模式；手动选择优先')
+                if provider == providers.CODEX and model not in self.codex_capabilities
+                else ('自动使用 CLI 默认强度' if provider == providers.CODEX else '自动跟随回答模式；手动选择优先')
             )
         )
 

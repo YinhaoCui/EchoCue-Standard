@@ -34,12 +34,15 @@ class Provider:
     default_model: str = '默认'  # label used when the CLI model is left empty
     base: str = ''  # API base URL
     env: str = ''  # environment variable that may hold the API key
+    requires_key: bool = True  # False for local-login CLI and local LM Studio
 
 
 PROVIDERS = {
     p.name: p
     for p in (
-        Provider(CODEX, cli=True, model_option='codex_model', note='Codex · 本机账号', stateful=True),
+        Provider(
+            CODEX, cli=True, model_option='codex_model', note='Codex · 本机账号', stateful=True, requires_key=False
+        ),
         Provider(
             ANTIGRAVITY,
             cli=True,
@@ -47,6 +50,7 @@ PROVIDERS = {
             note='Antigravity · 本机账号',
             model_note='快速回答模式不改变此通道的模型档位；低思考档可能更快，但复杂问题推理能力可能下降。',
             stateful=True,
+            requires_key=False,
         ),
         Provider(
             CLAUDE,
@@ -55,6 +59,7 @@ PROVIDERS = {
             note='Claude Code · 沿用本机 CLI 身份验证，支持截图',
             model_note='Claude Code model catalog; refresh to read CLI metadata. Custom model IDs are supported.',
             stateful=True,
+            requires_key=False,
         ),
         Provider(
             KIRO,
@@ -63,6 +68,7 @@ PROVIDERS = {
             note='Kiro · 沿用本机 kiro-cli 登录',
             model_note='Kiro model catalog; refresh to read kiro-cli models. Leave empty for auto.',
             default_model='auto',
+            requires_key=False,
         ),
         Provider(
             META,
@@ -80,6 +86,7 @@ PROVIDERS = {
             stateful=True,
             base='http://127.0.0.1:1234/v1',
             env='LM_STUDIO_API_KEY',
+            requires_key=False,
         ),
     )
 }
@@ -109,6 +116,18 @@ def model_option(name):
 
 def accepts_images(name):
     return get(name).images
+
+
+def requires_key(name):
+    return get(name).requires_key
+
+
+def api_base(name, lm_base=''):
+    if name == LM_STUDIO:
+        from session_support import local_base
+
+        return local_base(lm_base or get(LM_STUDIO).base)
+    return get(name).base
 
 
 def note(name):

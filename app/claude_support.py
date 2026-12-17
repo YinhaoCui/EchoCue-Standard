@@ -1,5 +1,6 @@
 """Claude Code JSONL transport, including inline image attachments."""
 
+import atexit
 import json
 import os
 from pathlib import Path
@@ -168,6 +169,9 @@ def close_service():
         _dispose(state)
 
 
+atexit.register(close_service)
+
+
 def discard_session(key):
     with _lock:
         states = [_idle.pop(k) for k in list(_idle) if k[-1] == key]
@@ -218,7 +222,8 @@ def claude_answer(
         except (OSError, ValueError):
             events.put(None)
 
-    threading.Thread(target=write, daemon=True).start()
+    writer = threading.Thread(target=write, daemon=True)
+    writer.start()
     success = False
     started = time.monotonic()
     pieces = []
@@ -273,6 +278,7 @@ def claude_answer(
                 success = True
                 return ''.join(pieces)
     finally:
+        writer.join(timeout=1 if success else 0)
         retained = False
         with _lock:
             if (
@@ -280,6 +286,7 @@ def claude_answer(
                 and key
                 and generation == _generation
                 and not cancel.is_set()
+                and not writer.is_alive()
                 and key not in _idle
                 and len(_idle) < 8
                 and process.poll() is None
@@ -288,3 +295,4 @@ def claude_answer(
                 retained = True
         if not retained:
             _dispose(state)
+            writer.join(timeout=1)

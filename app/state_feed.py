@@ -42,7 +42,8 @@ class StateFeed:
         self.boot = secrets.token_hex(4)  # a restarted app never matches old versions
         self.changed = threading.Condition()
         self.rev = self.base_rev = 0
-        self.base, self.base_json = {}, ''
+        self.closed = False
+        self.base, self.base_json = {}, '{}'
         self.texts = {key: '' for key in TEXT_KEYS}
         self.versions = {key: 0 for key in TEXT_KEYS}
         # steps[key][v] = common-prefix length between version v and v + 1.
@@ -62,7 +63,7 @@ class StateFeed:
                 self.versions[key], self.texts[key] = version + 1, new
                 changed = True
             base_json = json.dumps(snapshot, ensure_ascii=False, sort_keys=True)
-            if base_json != self.base_json:
+            if self.base_rev == 0 or base_json != self.base_json:
                 self.base, self.base_json = snapshot, base_json
                 self.base_rev = self.rev + 1
                 changed = True
@@ -73,6 +74,7 @@ class StateFeed:
     def wake(self):
         """Release waiting readers, e.g. when the app closes."""
         with self.changed:
+            self.closed = True
             self.changed.notify_all()
 
     def read(self, rev=-1, boot='', versions=None, wait=0.0):
@@ -81,11 +83,11 @@ class StateFeed:
         with self.changed:
             if boot != self.boot:
                 rev, versions = -1, {}
-            elif wait > 0 and rev == self.rev:
-                self.changed.wait_for(lambda: self.rev != rev, timeout=wait)
-            out = {'boot': self.boot, 'rev': self.rev}
+            elif wait > 0 and rev == self.rev and not self.closed:
+                self.changed.wait_for(lambda: self.rev != rev or self.closed, timeout=wait)
+            parts = [f'"boot":{json.dumps(self.boot)}', f'"rev":{self.rev}']
             if not 0 <= rev <= self.rev or rev < self.base_rev:
-                out['state'] = self.base
+                parts.append(f'"state":{self.base_json}')
             for key in TEXT_KEYS:
                 have, version, text = versions.get(key), self.versions[key], self.texts[key]
                 if have == version:
@@ -96,5 +98,5 @@ class StateFeed:
                     entry.update(keep=keep, add=text[keep:])
                 else:
                     entry['text'] = text
-                out[key] = entry
-            return json.dumps(out, ensure_ascii=False).encode('utf-8')
+                parts.append(f'{json.dumps(key)}:{json.dumps(entry, ensure_ascii=False)}')
+            return ('{' + ','.join(parts) + '}').encode('utf-8')

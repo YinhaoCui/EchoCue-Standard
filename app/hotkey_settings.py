@@ -27,6 +27,18 @@ KEYS = {
 }
 MODIFIERS = {'Ctrl': 2, 'Alt': 1, 'Shift': 4, 'Win': 8}
 PROBE_ID = 0x4410
+WM_QUIT = 0x0012
+
+ctypes.windll.user32.RegisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT]
+ctypes.windll.user32.RegisterHotKey.restype = wintypes.BOOL
+ctypes.windll.user32.UnregisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int]
+ctypes.windll.user32.UnregisterHotKey.restype = wintypes.BOOL
+ctypes.windll.user32.PostThreadMessageW.argtypes = [wintypes.DWORD, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+ctypes.windll.user32.PostThreadMessageW.restype = wintypes.BOOL
+ctypes.windll.user32.GetMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT]
+ctypes.windll.user32.GetMessageW.restype = wintypes.BOOL
+ctypes.windll.kernel32.GetCurrentThreadId.argtypes = []
+ctypes.windll.kernel32.GetCurrentThreadId.restype = wintypes.DWORD
 
 
 def parse(value):
@@ -104,9 +116,8 @@ def taken_elsewhere(value, own=()):
     label, modifiers, key = parse(value)
     if label in own:
         return False
-    api = ctypes.windll.user32
-    if api.RegisterHotKey(None, PROBE_ID, modifiers, key):
-        api.UnregisterHotKey(None, PROBE_ID)
+    if ctypes.windll.user32.RegisterHotKey(None, PROBE_ID, modifiers, key):
+        ctypes.windll.user32.UnregisterHotKey(None, PROBE_ID)
         return False
     return True
 
@@ -152,6 +163,11 @@ class HotkeySettings:
                 self.hotkey_registration_note.set('设置已保存；快捷键线程不可用，请重启程序。')
                 return
         self.hotkey_registration_note.set('设置已保存，等待快捷键重新注册。')
+
+    def stop_hotkey(self):
+        thread_id = getattr(self, 'hotkey_thread_id', None)
+        if thread_id:
+            ctypes.windll.user32.PostThreadMessageW(thread_id, WM_QUIT, 0, 0)
 
     def listen_hotkey(self):
         api = ctypes.windll.user32

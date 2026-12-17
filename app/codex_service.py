@@ -104,6 +104,17 @@ class CodexService:
             except (OSError, ValueError, AttributeError) as exc:
                 raise RuntimeError('Codex 常驻连接已中断；下一次回答将重新连接。') from exc
 
+    def _reject_request(self, request_id):
+        try:
+            self.send(
+                {
+                    'id': request_id,
+                    'error': {'code': -32601, 'message': 'Tools and user input are unavailable in audio Q&A.'},
+                }
+            )
+        except RuntimeError:
+            pass
+
     def read(self, process):
         try:
             for line in process.stdout:
@@ -113,12 +124,8 @@ class CodexService:
                     continue
                 if 'id' in event and 'method' in event:
                     # This app never grants tool, permission, or interaction requests.
-                    self.send(
-                        {
-                            'id': event['id'],
-                            'error': {'code': -32601, 'message': 'Tools and user input are unavailable in audio Q&A.'},
-                        }
-                    )
+                    # Reply off the reader thread so a full stdin buffer cannot deadlock stdout reading.
+                    threading.Thread(target=self._reject_request, args=(event['id'],), daemon=True).start()
                 elif 'id' in event:
                     with self.lock:
                         target = self.pending.get(event['id'])
@@ -373,7 +380,10 @@ class CodexService:
 
     def close(self):
         with self.start_lock:
-            self.closed = True
+            with self.lock:
+                self.closed = True
+                self.sessions.clear()
+                self.spares.clear()
             process = self.process
             if process:
                 if process.poll() is None:
@@ -383,7 +393,8 @@ class CodexService:
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait(timeout=3)
-                self.reader.join(timeout=1)
+                if getattr(self, 'reader', None):
+                    self.reader.join(timeout=1)
                 for pipe in (process.stdin, process.stdout):
                     try:
                         if pipe:
@@ -420,7 +431,8 @@ def discard_session(key):
     if service:
         with service.lock:
             saved = service.sessions.pop(key, None)
-        if saved:
+            active = not service.closed and saved is not None and saved[0] == service.launches
+        if active:
             try:
                 service.rpc('thread/unsubscribe', {'threadId': saved[1]}, timeout=3)
             except Exception:

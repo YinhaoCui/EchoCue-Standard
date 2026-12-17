@@ -31,12 +31,16 @@ def normalize_usage(raw):
             if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
                 result[name] = value
                 break
-    details = raw.get('completion_tokens_details') or {}
-    if isinstance(details.get('reasoning_tokens'), int):
-        result['thinking'] = details['reasoning_tokens']
-    details = raw.get('prompt_tokens_details') or {}
-    if isinstance(details.get('cached_tokens'), int):
-        result['cache'] = details['cached_tokens']
+    details = raw.get('completion_tokens_details')
+    if isinstance(details, dict):
+        val = details.get('reasoning_tokens')
+        if isinstance(val, int) and not isinstance(val, bool) and val >= 0:
+            result['thinking'] = val
+    details = raw.get('prompt_tokens_details')
+    if isinstance(details, dict):
+        val = details.get('cached_tokens')
+        if isinstance(val, int) and not isinstance(val, bool) and val >= 0:
+            result['cache'] = val
     return result
 
 
@@ -44,7 +48,9 @@ class TokenLedger:
     def __init__(self, path):
         self.path = Path(path)
         self.lock = threading.Lock()
+        self._write_lock = threading.Lock()
         self.rows = []
+        self.version = 0
         self.error = ''
         if self.path.exists():
             try:
@@ -67,8 +73,16 @@ class TokenLedger:
         with self.lock:
             # One cumulative report per request, never sum repeated stream snapshots.
             self.rows = [r for r in self.rows if r.get('request') != request] + [row]
-            if not self.error:
-                atomic_write(self.path, json.dumps(self.rows, ensure_ascii=False).encode('utf-8'))
+            self.version += 1
+            should_write = not self.error
+            snapshot = list(self.rows) if should_write else None
+        if should_write:
+            data = json.dumps(snapshot, ensure_ascii=False).encode('utf-8')
+            with self._write_lock:
+                try:
+                    atomic_write(self.path, data)
+                except OSError:
+                    pass
 
     def summary(self):
         with self.lock:

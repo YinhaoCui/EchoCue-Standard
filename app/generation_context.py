@@ -37,7 +37,7 @@ def snapshot(inputs, transcript):
         transcript=transcript,
         images=[
             {k: v for k, v in image.items() if k != 'data'}
-            | {'sha256': hashlib.sha256(image['data'].encode()).hexdigest()}
+            | {'sha256': image.get('sha256') or hashlib.sha256(image['data'].encode()).hexdigest()}
             for image in inputs['images']
         ],
     )
@@ -147,24 +147,31 @@ class GenerationLanes:
         self.revision = 0
 
     def take(self, group, fresh=False, target=None):
+        candidates = None
         with self.lock:
             if self.closed:
                 from session_support import Cancelled
 
                 raise Cancelled()
             choices = self.idle.get(group, [])
-            lane = (
-                None
-                if fresh
-                else (
-                    min(
-                        choices,
-                        key=lambda item: (len(target.render(self.snapshots.get(item))), -self.updated.get(item, 0)),
-                    )
-                    if choices and target is not None
-                    else next(iter(choices), None)
-                )
-            )
+            if fresh or not choices or target is None:
+                lane = None if fresh else next(iter(choices), None)
+                if lane:
+                    self.idle[group].remove(lane)
+                else:
+                    lane = 'audio-lane-' + uuid.uuid4().hex
+                self.active[lane] = group
+                return lane
+            candidates = [(item, self.snapshots.get(item), -self.updated.get(item, 0)) for item in choices]
+        # Score patch sizes outside the lock so other lanes are not blocked by JSON serialization.
+        ranked = sorted(candidates, key=lambda entry: (len(target.render(entry[1])), entry[2]))
+        with self.lock:
+            if self.closed:
+                from session_support import Cancelled
+
+                raise Cancelled()
+            choices = self.idle.get(group, [])
+            lane = next((item for item, _, _ in ranked if item in choices), next(iter(choices), None))
             if lane:
                 self.idle[group].remove(lane)
             else:

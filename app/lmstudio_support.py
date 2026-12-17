@@ -76,10 +76,6 @@ def answer(
     setting = next((v for v in preference if v in allowed), None)
     if setting:
         payload['reasoning'] = setting
-    if images:
-        payload['input'] = [{'type': 'text', 'content': prompt}] + [
-            {'type': 'image', 'data_url': 'data:image/png;base64,' + i['data']} for i in images
-        ]
     slot = (endpoint, key, model, policy, session_key) if session_key is not None else None
     with _lock:
         previous = _sessions.pop(slot, None) if slot else None
@@ -88,14 +84,14 @@ def answer(
         payload['previous_response_id'] = previous[0] if isinstance(previous, tuple) else previous
     text = render(prompt, prior)
     images = [images[i] for i in image_indices(prompt, prior, len(images))]
-    payload['input'] = (
-        (
-            [{'type': 'text', 'content': text}]
-            + [{'type': 'image', 'data_url': 'data:image/png;base64,' + i['data']} for i in images]
-        )
-        if images and send_images(prompt, prior)
-        else text
-    )
+    if images and send_images(prompt, prior):
+        parts = [{'type': 'text', 'content': text}]
+        for item in images:
+            parts.append({'type': 'text', 'content': f"{item.get('created', '')} · {item.get('title', 'Screenshot')}"})
+            parts.append({'type': 'image', 'data_url': 'data:image/png;base64,' + item['data']})
+        payload['input'] = parts
+    else:
+        payload['input'] = text
     headers = {'Content-Type': 'application/json'}
     if key:
         headers['Authorization'] = 'Bearer ' + key

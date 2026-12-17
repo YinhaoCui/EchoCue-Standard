@@ -117,42 +117,6 @@ def render_aa_rounded_rect(master, width, height, radius, fill_hex, border_hex, 
 
 
 def style_window_chrome(root):
-    icons = []
-    bg_lin = _hex_to_lin('#111114')
-    fg_lin = _hex_to_lin('#f4f4f5')
-    for size in (16, 32, 48):
-        icon = tk.PhotoImage(master=root, width=size, height=size)
-        scale = size / 16.0
-        bars = [
-            ((3.0 + idx * 3.3) * scale, h * 0.5 * scale, max(0.85, 0.95 * scale))
-            for idx, h in enumerate((5.5, 11.0, 8.5, 5.0))
-        ]
-        cy = (size - 1) * 0.5
-        rows = []
-        for y in range(size):
-            row = []
-            for x in range(size):
-                acc_r = acc_g = acc_b = 0.0
-                for ox, oy in _RGSS_OFFSETS:
-                    px, py = x + ox, y + oy
-                    col = bg_lin
-                    for bx_pos, b_half, b_rad in bars:
-                        dx = abs(px - bx_pos)
-                        dy = max(abs(py - cy) - b_half, 0.0)
-                        d = (dx * dx + dy * dy) ** 0.5 - b_rad
-                        if d < 0.65:
-                            cov = 1.0 - _smoothstep(-0.55, 0.55, d)
-                            col = _blend_lin(fg_lin, col, cov)
-                            break
-                    acc_r += col[0]
-                    acc_g += col[1]
-                    acc_b += col[2]
-                row.append(_lin_to_hex(acc_r * 0.25, acc_g * 0.25, acc_b * 0.25))
-            rows.append('{' + ' '.join(row) + '}')
-        icon.put(' '.join(rows))
-        icons.append(icon)
-    root.iconphoto(True, *icons)
-    root._brand_icons = icons
     if sys.platform != 'win32':
         return
 
@@ -378,11 +342,6 @@ def apply_rounded_buttons(root, style):
     palettes = {
         'TButton': ('#1c1c21', '#2e2e34', '#27272a', '#3f3f46', '#141417', '#141417', SURFACE),
         'Primary.TButton': ('#f4f4f5', '#ffffff', '#ffffff', '#ffffff', '#d4d4d8', '#27272a', SURFACE),
-        'Nav.TButton': ('#16161a', '#242429', '#222228', '#3f3f46', '#111114', '#141417', NAV),
-        'NavSelected.TButton': ('#27272a', '#52525b', '#303036', '#71717a', '#1c1c21', '#18181c', NAV),
-        'Stop.TButton': ('#be123c', '#e11d48', '#e11d48', '#f43f5e', '#9f1239', '#3f2028', NAV),
-        'Quiet.TButton': ('#16161a', '#222228', '#222228', '#383842', '#121215', '#141417', SURFACE),
-        'Nav.TMenubutton': ('#16161a', '#242429', '#222228', '#3f3f46', '#111114', '#141417', NAV),
     }
     size = 24
     radius = 5.5
@@ -410,49 +369,6 @@ def apply_rounded_buttons(root, style):
             sticky='nsew',
         )
         children = [('Button.padding', {'sticky': 'nsew', 'children': [('Button.label', {'sticky': 'nsew'})]})]
-        if name.endswith('TMenubutton'):
-            children = [
-                (
-                    'Menubutton.padding',
-                    {
-                        'sticky': 'nsew',
-                        'children': [
-                            ('Menubutton.indicator', {'side': 'right', 'sticky': ''}),
-                            ('Menubutton.label', {'sticky': 'nsew'}),
-                        ],
-                    },
-                )
-            ]
         style.layout(name, [(element, {'sticky': 'nsew', 'children': children})])
         style.configure(name, padding=(10, 6))
-
-    tab_normal = micro_rect('#141417', '#222228', SURFACE)
-    tab_selected = micro_rect('#27272a', '#46464f', SURFACE)
-    tab_hover = micro_rect('#1c1c21', '#32323a', SURFACE)
-    style.element_create(
-        'Segment.tab',
-        'image',
-        tab_normal,
-        ('selected', tab_selected),
-        ('active', tab_hover),
-        ('focus', tab_hover),
-        border=(7, 7, 7, 7),
-        sticky='nsew',
-    )
-    style.layout(
-        'TNotebook.Tab',
-        [
-            (
-                'Segment.tab',
-                {
-                    'sticky': 'nsew',
-                    'children': [
-                        ('Notebook.padding', {'sticky': 'nsew', 'children': [('Notebook.label', {'sticky': 'nsew'})]})
-                    ],
-                },
-            )
-        ],
-    )
-    style.configure('TNotebook', bordercolor=SURFACE)
-    style.configure('TNotebook.Tab', padding=(11, 6))
     root._button_images = images

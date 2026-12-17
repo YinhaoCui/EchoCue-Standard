@@ -18,10 +18,10 @@ CHOICES = {
     'max_output': (SERVICE_DEFAULT, '4096', '8192', '16384', '32768'),
 }
 DEFAULTS = {
-    'warm_context': ON,
+    'warm_context': OFF,
     'incremental_context': ON,
     'spare_session': OFF,
-    'speculate': QUESTIONS,
+    'speculate': OFF,
     'deadline': UNLIMITED,
     'max_output': SERVICE_DEFAULT,
 }

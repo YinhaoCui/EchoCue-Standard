@@ -5,6 +5,7 @@ Text is cached per image, so each screenshot is read once per run of the app.
 
 import base64
 import hashlib
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -14,13 +15,22 @@ SCRIPT = Path(__file__).with_name('ocr_image.ps1')
 _cache, _lock = {}, threading.Lock()
 
 
+def _powershell():
+    root = os.environ.get('SystemRoot')
+    if root:
+        candidate = Path(root) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
+        if candidate.is_file():
+            return str(candidate)
+    return 'powershell.exe'
+
+
 def _read(data, work):
     with tempfile.TemporaryDirectory(dir=work) as folder:
         path = Path(folder) / 'shot.png'
         path.write_bytes(data)
         result = subprocess.run(
             [
-                'powershell.exe',
+                _powershell(),
                 '-NoProfile',
                 '-NonInteractive',
                 '-ExecutionPolicy',
@@ -50,6 +60,8 @@ def screenshot_text(images, work, reader=None):
         if text is None:
             text = (reader or _read)(data, work)
             with _lock:
+                if len(_cache) >= 128:
+                    _cache.pop(next(iter(_cache)))
                 _cache[digest] = text
         title = f"{item.get('created', '')} · {item.get('title', 'Screenshot')}".strip(' ·')
         parts.append(f'[Screenshot {number}: {title}]\n' + (text or '(no text found)'))

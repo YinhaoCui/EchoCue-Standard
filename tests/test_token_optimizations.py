@@ -86,6 +86,7 @@ class UIEfficiencyTests(unittest.TestCase):
     def test_repeated_preparation_uses_one_retained_conversation(self):
         self.ui.provider.set('Codex')
         self.ui.update_provider()
+        self.ui.advanced['warm_context'].set('on')
         with patch.object(a, 'codex_answer', return_value='Ready') as answer:
             AnswerJobs.prepare_model_context(self.ui)
             self.ui.context_warm_worker.join(3)

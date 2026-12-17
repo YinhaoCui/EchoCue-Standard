@@ -300,7 +300,7 @@ class SpeedTestUI:
             self.speed_model_box['values'] = self.speed_catalog(provider)
         window = self.speed_window
         base = self.advanced['lm_base'].get()
-        if provider in a.API_PROVIDERS and provider != 'LM Studio' and not key:
+        if providers.requires_key(provider) and not key:
             self.speed_status.set('请先在主窗口设置该平台的 API Key。')
             return
         self.speed_status.set('正在读取 ' + provider + ' 模型目录…')
@@ -376,7 +376,7 @@ class SpeedTestUI:
             except ValueError as exc:
                 self.speed_status.set(str(exc))
                 return
-        if provider in a.API_PROVIDERS and provider != 'LM Studio' and not key:
+        if providers.requires_key(provider) and not key:
             self.speed_status.set('请先在主窗口填写 API Key。')
             return
         if provider in a.API_PROVIDERS and (not model or model == '选择或刷新本地模型'):

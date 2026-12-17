@@ -240,11 +240,14 @@ def kiro_answer(
             process.wait(timeout=5)
         except (OSError, subprocess.TimeoutExpired):
             pass
-        for pipe in (process.stdout, process.stderr):
+        for pipe in (process.stdin, process.stdout, process.stderr):
             try:
-                pipe.close()
+                if pipe:
+                    pipe.close()
             except (OSError, ValueError):
                 pass
+        for thread in threads:
+            thread.join(timeout=1)
         if shots:
             shutil.rmtree(shots, ignore_errors=True)
         if session:

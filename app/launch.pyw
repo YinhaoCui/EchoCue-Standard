@@ -2,13 +2,18 @@ import ctypes
 from pathlib import Path
 import runpy
 import sys
-import os
 try:
     try:
-        ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+        user32 = ctypes.WinDLL('user32')
+        user32.SetProcessDpiAwarenessContext.argtypes = [ctypes.c_void_p]
+        user32.SetProcessDpiAwarenessContext.restype = ctypes.c_int
+        user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
     except Exception:
         try:
-            ctypes.windll.shcore.SetProcessDpiAwareness(2)
+            shcore = ctypes.WinDLL('shcore')
+            shcore.SetProcessDpiAwareness.argtypes = [ctypes.c_int]
+            shcore.SetProcessDpiAwareness.restype = ctypes.c_long
+            shcore.SetProcessDpiAwareness(2)
         except Exception:
             pass
     sys.path.insert(0, str(Path(__file__).resolve().parent))

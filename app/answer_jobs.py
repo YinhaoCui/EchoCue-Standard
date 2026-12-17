@@ -140,6 +140,7 @@ class AnswerJobs:
         """Reserve the place in the answer log where this job's text streams in."""
         self.job_regions[request_id] = len(self.output_parts)
         self.output_parts.extend((text, '\n'))
+        self._output_dirty = True
 
     def job_text(self, request_id, text):
         if request_id not in self.jobs:
@@ -147,6 +148,7 @@ class AnswerJobs:
         if request_id not in self.job_regions:
             self.add_answer_region(request_id)
         self.output_parts[self.job_regions[request_id]] += text
+        self._output_dirty = True
 
     def cancel_job(self, request_id, message='已取消此回答。'):
         job = self.jobs.get(request_id)
@@ -201,6 +203,8 @@ class AnswerJobs:
         self.context_warm_ticket = ticket
         cancel = self.context_warm_cancel = threading.Event()
         self.context_warm_note.set('正在发送上下文；监听与回答可继续。')
+        from generation_context import STATEFUL
+
         prepared_ok = [False]
         prepared_stateful = [True]
 
@@ -222,7 +226,6 @@ class AnswerJobs:
                 self.events.put(('context_warm', (ticket, '上下文准备失败：' + value)))
 
         text = preparation(for_inputs(inputs))
-        from generation_context import STATEFUL
 
         count = 1
         initial_available = self.generation_lanes.available(inputs.get('session_key'))
@@ -270,12 +273,12 @@ class AnswerJobs:
                 return None, '当前通道不支持图片，且无法识别截图文字。请选择支持截图的模型，或在“查看截图”中移除图片。'
             documents = (documents + '\n\n' if documents.strip() else '') + '截图文字（OCR）：\n' + text
         key, model = self.key.get().strip(), self.model.get().strip()
-        if provider in a.API_PROVIDERS and provider != 'LM Studio' and not key:
+        if providers.requires_key(provider) and not key:
             return None, '请填写当前平台的 Key。'
-        if provider == 'LM Studio' and (not model or model == '选择或刷新本地模型'):
+        if provider == providers.LM_STUDIO and (not model or model == '选择或刷新本地模型'):
             return None, '请刷新本地模型目录并选择模型。'
         options = {k: v.get() for k, v in self.advanced.items()}
-        if provider == 'LM Studio':
+        if provider == providers.LM_STUDIO:
             try:
                 local_base(options['lm_base'])
             except ValueError as exc:

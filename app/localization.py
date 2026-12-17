@@ -1,5 +1,6 @@
 """Translate presentation only; model IDs, prompts and persisted option keys stay canonical."""
 
+from functools import lru_cache
 import re
 import tkinter as tk
 from tkinter import ttk, messagebox
@@ -24,8 +25,14 @@ class Locale:
         self.callbacks = []
         self.raw_variables = set()
         self.pattern = re.compile('|'.join(re.escape(k) for k in sorted(EN, key=len, reverse=True)))
+        self._translate_en = lru_cache(maxsize=1024)(self._sub_en)
         root._locale = self
         install_hooks()
+
+    def _sub_en(self, value):
+        if value in EN:
+            return EN[value]
+        return self.pattern.sub(lambda match: EN[match.group()], value)
 
     def raw_variable(self, value=""):
         """Keep user content out of UI phrase substitution."""
@@ -36,9 +43,7 @@ class Locale:
     def t(self, value):
         if self.language == 'zh' or not isinstance(value, str):
             return value
-        if value in EN:
-            return EN[value]
-        return self.pattern.sub(lambda match: EN[match.group()], value)
+        return self._translate_en(value)
 
     def options(self, widget, options):
         options = dict(options)
@@ -141,6 +146,7 @@ class Locale:
         for (widget, kind, index), text in list(self.special.items()):
             try:
                 if not widget.winfo_exists():
+                    self.special.pop((widget, kind, index), None)
                     continue
                 if kind == 'title':
                     widget.title(text)
@@ -151,7 +157,7 @@ class Locale:
                 elif kind == 'menu':
                     widget.entryconfigure(index, label=text)
             except tk.TclError:
-                pass
+                self.special.pop((widget, kind, index), None)
         for callback in list(self.callbacks):
             try:
                 callback()

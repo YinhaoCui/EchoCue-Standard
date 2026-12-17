@@ -114,6 +114,7 @@ class Capture:
             return self.stream is not None and self.stream.is_active()
         except (OSError, RuntimeError):
             self.error = '音频设备已断开，请重新选择设备。'
+            self.stop()
             return False
 
     def stop(self):
@@ -167,10 +168,22 @@ def run_process(args, cancel, *, stdin=None, timeout=180):
             proc.communicate()
 
 
+_whisper_cli = None
+
+
+def _find_whisper_cli():
+    global _whisper_cli
+    if _whisper_cli is not None and _whisper_cli.is_file():
+        return _whisper_cli
+    found = next((ROOT / 'runtime').rglob('whisper-cli.exe'), None)
+    _whisper_cli = found
+    return found
+
+
 def transcribe(pcm, language, cancel, model_path=None):
-    executables = list((ROOT / 'runtime').rglob('whisper-cli.exe'))
+    executable = _find_whisper_cli()
     model = Path(model_path) if model_path else ROOT / 'runtime' / 'ggml-base.bin'
-    if not executables or not model.exists():
+    if not executable or not model.exists():
         raise RuntimeError('缺少本地识别模型，请先运行 setup.cmd。')
     stem = WORK / ('clip-' + uuid.uuid4().hex)
     audio = stem.with_suffix('.wav')
@@ -179,7 +192,7 @@ def transcribe(pcm, language, cancel, model_path=None):
         audio.write_bytes(wav_bytes(pcm))
         run_process(
             [
-                str(executables[0]),
+                str(executable),
                 '-m',
                 str(model),
                 '-f',

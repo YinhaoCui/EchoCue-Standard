@@ -25,7 +25,7 @@ function mdBlocks(text) {
   };
   for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
     if (fence) {
-      if (new RegExp('^\\s*' + fence.marker[0] + '{' + fence.marker.length + ',}\\s*$').test(line)) {
+      if (fence.closeRe.test(line)) {
         fence.closed = true;
         blocks.push(fence);
         fence = null;
@@ -35,16 +35,24 @@ function mdBlocks(text) {
     const open = line.match(MD_FENCE);
     if (open) {
       close();
-      fence = { type: 'code', marker: open[1], lang: open[2], lines: [], closed: false };
+      fence = {
+        type: 'code',
+        marker: open[1],
+        closeRe: new RegExp('^\\s*' + open[1][0] + '{' + open[1].length + ',}\\s*$'),
+        lang: open[2],
+        lines: [],
+        closed: false,
+      };
       continue;
     }
     if (!line.trim()) {
       close();
       continue;
     }
-    if (MD_HEADING.test(line) || MD_RULE.test(line)) {
+    const isHeading = MD_HEADING.test(line);
+    if (isHeading || MD_RULE.test(line)) {
       close();
-      blocks.push({ type: MD_HEADING.test(line) ? 'heading' : 'rule', lines: [line] });
+      blocks.push({ type: isHeading ? 'heading' : 'rule', lines: [line] });
       continue;
     }
     const kind = MD_LIST.test(line) ? 'list' : /^\s*>/.test(line) ? 'quote' : /^\s*\|/.test(line) ? 'table' : 'text';

@@ -78,17 +78,23 @@ def codex_answer(
 def sse_events(response):
     data = []
     for raw in response:
-        line = raw.decode('utf-8').rstrip('\r\n')
+        line = raw.decode('utf-8', errors='replace').rstrip('\r\n')
         if not line:
             if data:
-                yield json.loads('\n'.join(data))
+                try:
+                    yield json.loads('\n'.join(data))
+                except ValueError:
+                    pass
                 data.clear()
         elif line.startswith('data:'):
             value = line[5:].lstrip()
             if value != '[DONE]':
                 data.append(value)
     if data:
-        yield json.loads('\n'.join(data))
+        try:
+            yield json.loads('\n'.join(data))
+        except ValueError:
+            pass
 
 
 def gemini_http_error(exc):
@@ -436,6 +442,8 @@ def gemini_answer(
                     on_text('\n\n[达到模型输出上限，答案尚未完成；可选择本任务点击继续回答。]')
     except urllib.error.HTTPError as exc:
         raise RuntimeError(f'Gemini HTTP {exc.code}：' + gemini_http_error(exc)) from None
+    except (urllib.error.URLError, TimeoutError) as exc:
+        raise RuntimeError(f'Gemini 网络请求失败：{getattr(exc, "reason", exc)}') from None
     if not chunks:
         raise RuntimeError('Gemini 未返回文字，请检查音频内容或更换模型。')
     if not finished:

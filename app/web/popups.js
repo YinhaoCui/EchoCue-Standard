@@ -305,16 +305,36 @@
     }
   }
   function adoptAll(root) {
-    if (root instanceof Element && root.hasAttribute('title')) adopt(root);
-    root.querySelectorAll?.('[title]').forEach(adopt);
+    if (!(root instanceof Element)) return;
+    if (root.hasAttribute('title')) adopt(root);
+    root.querySelectorAll('[title]').forEach(adopt);
+  }
+  function noAutofill(root) {
+    if (!(root instanceof Element)) return;
+    if (
+      root.matches('input:not([type=range]):not([type=checkbox]):not([type=color]), textarea') &&
+      !root.hasAttribute('autocomplete')
+    ) {
+      root.setAttribute('autocomplete', 'off');
+    }
+    root
+      .querySelectorAll('input:not([type=range]):not([type=checkbox]):not([type=color]), textarea')
+      .forEach((el) => {
+        if (!el.hasAttribute('autocomplete')) el.setAttribute('autocomplete', 'off');
+      });
   }
   new MutationObserver((records) => {
     for (const record of records) {
       if (record.type === 'attributes') adopt(record.target);
-      else record.addedNodes.forEach(adoptAll);
+      else
+        record.addedNodes.forEach((node) => {
+          adoptAll(node);
+          noAutofill(node);
+        });
     }
   }).observe(doc.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['title'] });
   adoptAll(doc.body);
+  noAutofill(doc.body);
 
   function hideTip() {
     clearTimeout(tipTimer);
@@ -357,17 +377,4 @@
   // The browser's right-click menu is another native window. Ctrl+C/Ctrl+V
   // still work everywhere.
   doc.addEventListener('contextmenu', (event) => event.preventDefault());
-
-  function noAutofill(root) {
-    root
-      .querySelectorAll?.('input:not([type=range]):not([type=checkbox]):not([type=color]), textarea')
-      .forEach((el) => {
-        if (!el.hasAttribute('autocomplete')) el.setAttribute('autocomplete', 'off');
-      });
-  }
-  noAutofill(doc);
-  new MutationObserver((records) => records.forEach((r) => r.addedNodes.forEach(noAutofill))).observe(doc.body, {
-    subtree: true,
-    childList: true,
-  });
 })();

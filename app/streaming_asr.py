@@ -75,8 +75,7 @@ class StreamingLiveTranscriber(LiveTranscriber):
     def configure_speakers(self, enabled):
         with self.lock:
             self.flush()
-            first = max((int(r['speaker'].split()[-1]) for r in self.records if r.get('speaker')), default=0) + 1
-            self.queue.put(('speakers', bool(enabled), first))
+            self.queue.put(('speakers', bool(enabled)))
 
     def configure(self, selection):
         if selection not in ASR_MODELS:
@@ -86,6 +85,8 @@ class StreamingLiveTranscriber(LiveTranscriber):
             self.flush()
             for state in self.sources.values():
                 state['pre'] = b''
+                if hasattr(state.get('detector'), 'reset'):
+                    state['detector'].reset()
             self.engine = selection
             self.queue.put(('prepare', selection))
 
@@ -134,6 +135,10 @@ class StreamingLiveTranscriber(LiveTranscriber):
 
         def get_recognizer(selection):
             if selection not in recognizers:
+                # Evict unused ONNX recognizers so switching models does not keep all models resident.
+                for old in list(recognizers):
+                    if all(s.get('recognizer') is not recognizers[old] for s in streams.values()):
+                        recognizers.pop(old, None)
                 self.emit('live_status', '正在加载本地转录模型：' + selection)
                 recognizers[selection] = self.factory(selection)
                 self.emit('live_status', '转录模型已就绪：' + selection)
@@ -158,7 +163,9 @@ class StreamingLiveTranscriber(LiveTranscriber):
                     try:
                         from meeting_audio import LocalSpeakers
 
-                        speakers = LocalSpeakers(self.root, item[2])
+                        with self.lock:
+                            first = max((int(r['speaker'].split()[-1]) for r in self.records if r.get('speaker')), default=0) + 1
+                        speakers = LocalSpeakers(self.root, first)
                         self.speaker_note = 'Local speaker labels enabled / 本地说话人标注已开启'
                     except Exception as exc:
                         self.speaker_note = 'Speaker labels unavailable / 说话人标注不可用: ' + str(exc)

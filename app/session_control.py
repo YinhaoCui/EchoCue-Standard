@@ -245,21 +245,25 @@ class SessionControl:
                 keep.append(event)
         for event in keep:
             self.events.put(event)
-        self.live = StreamingLiveTranscriber(self.live.root, lambda kind, value: self.events.put((kind, value)))
+        old_factory = getattr(self.live, 'factory', None)
+        self.live = StreamingLiveTranscriber(
+            self.live.root, lambda kind, value: self.events.put((kind, value)), factory=old_factory
+        )
         self.live.engine = self.advanced['asr_engine'].get()
         self.update_asr_pause()
-        self.preload_asr()
         records = sorted([v for k, v in payload.items() if k.startswith('segment:')], key=lambda r: r['sequence'])
-        self.live.records = records
-        self.live.completed = self.live.submitted = max((r['sequence'] for r in records), default=0)
-        for record in records:
-            self.live.sources[record['source']] = dict(
-                pre=b'',
-                data=0,
-                quiet=0,
-                generation=record['generation'],
-                detector=__import__('speech_activity').SpeechActivity(self.live.rate),
-            )
+        with self.live.lock:
+            self.live.records = records
+            self.live.completed = self.live.submitted = max((r['sequence'] for r in records), default=0)
+            for record in records:
+                self.live.sources[record['source']] = dict(
+                    pre=b'',
+                    data=0,
+                    quiet=0,
+                    generation=record['generation'],
+                    detector=__import__('speech_activity').SpeechActivity(self.live.rate),
+                )
+        self.preload_asr()
         self.live_text = record_text(records)
         from live_transcription import append_transcript
 

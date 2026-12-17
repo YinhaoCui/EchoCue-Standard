@@ -197,10 +197,14 @@ def host(url, token):
 
     def show_window(view=None):
         import ctypes
+        from ctypes import wintypes
 
         window.show()
         window.restore()
-        ctypes.windll.user32.SetForegroundWindow(window.native.Handle.ToInt64())
+        user32 = ctypes.WinDLL('user32', use_last_error=True)
+        user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+        user32.SetForegroundWindow.restype = wintypes.BOOL
+        user32.SetForegroundWindow(window.native.Handle.ToInt64())
         if view:
             threading.Thread(
                 target=lambda: window.evaluate_js(
@@ -264,21 +268,30 @@ def host(url, token):
         # A second launch shows this window instead of starting another copy.
         threading.Thread(target=single_instance.watch, args=(APP_ID, stopped, show_window), daemon=True).start()
         failures = 0
-        while not stopped.wait(0.25):
+        feed_boot, feed_rev = '', -1
+        while not stopped.is_set():
             try:
-                reply = fetch()
-                state = reply.get('state', reply)
-                latest[0] = state
+                reply = fetch(f'/state?wait=1&boot={feed_boot}&rev={feed_rev}&tv=0&ov=0')
+                if isinstance(reply, dict):
+                    if reply.get('boot') and reply['boot'] != feed_boot:
+                        feed_boot = reply['boot']
+                    if isinstance(reply.get('rev'), int):
+                        feed_rev = reply['rev']
+                    if isinstance(reply.get('state'), dict):
+                        latest[0] = reply['state']
+                state = latest[0]
                 if state.get('closing'):
                     quit_app()
                     return
                 set_topmost(window, state.get('native', {}).get('topmost'), update_activation)
                 failures = 0
-            except (OSError, ValueError):
+            except (OSError, ValueError) as exc:
                 failures += 1
+                print(f'[glass-host] state poll error ({failures}): {exc}', file=sys.stderr, flush=True)
                 if failures >= 20:
                     quit_app()
                     return
+                stopped.wait(0.25)
 
     webview.start(sync, gui='edgechromium', private_mode=True)
 
@@ -362,6 +375,10 @@ def main():
         bridge.close()
         if child.poll() is None:
             child.terminate()
+            try:
+                child.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                child.kill()
         log.close()
 
 

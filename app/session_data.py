@@ -11,13 +11,9 @@ from account_support import protect
 
 
 def record_text(records, target=None):
-    from live_transcription import append_transcript
+    from live_transcription import join_records
 
-    text, source = '', None
-    for record in records:
-        if target is None or record['sequence'] <= target:
-            text, source = append_transcript(text, source, record)
-    return text
+    return join_records(records, target)
 
 
 def compact_context(profile, documents, summary, history, current, records=(), language="zh"):
@@ -85,14 +81,20 @@ class SessionStore:
         self.path = Path(path)
         self.lock = threading.RLock()
         self.cache = {}
+        self._schema_ready = False
 
     @contextmanager
     def connection(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        needs_init = not self._schema_ready or not self.path.exists()
         con = sqlite3.connect(self.path, timeout=10)
         con.execute('PRAGMA secure_delete=ON')
-        con.execute('CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, updated REAL, meta BLOB)')
-        con.execute('CREATE TABLE IF NOT EXISTS entries (session TEXT, key TEXT, value BLOB, PRIMARY KEY(session,key))')
+        if needs_init:
+            con.execute('CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, updated REAL, meta BLOB)')
+            con.execute(
+                'CREATE TABLE IF NOT EXISTS entries (session TEXT, key TEXT, value BLOB, PRIMARY KEY(session,key))'
+            )
+            self._schema_ready = True
         try:
             yield con
             con.commit()
@@ -115,7 +117,6 @@ class SessionStore:
             if changed:
                 meta = protect(json.dumps({'title': payload.get('title', '会话')}, ensure_ascii=False).encode())
                 con.execute('INSERT OR REPLACE INTO sessions VALUES (?,?,?)', (identity, time.time(), meta))
-            con.commit()
             cached.update(changed)
 
     def list(self):
@@ -143,24 +144,24 @@ class SessionWriter:
     def __init__(self, store, report):
         self.store, self.report = store, report
         self.condition = threading.Condition()
-        self.pending = None
+        self.pending = {}
         self.stopping = False
         self.thread = threading.Thread(target=self.run, daemon=True)
         self.thread.start()
 
     def submit(self, identity, payload):
         with self.condition:
-            self.pending = (identity, payload)
+            self.pending[identity] = payload
             self.condition.notify()
 
     def run(self):
         while True:
             with self.condition:
-                self.condition.wait_for(lambda: self.pending is not None or self.stopping)
-                if self.pending is None:
+                self.condition.wait_for(lambda: bool(self.pending) or self.stopping)
+                if not self.pending:
                     return
-                identity, payload = self.pending
-                self.pending = None
+                identity = next(iter(self.pending))
+                payload = self.pending.pop(identity)
             try:
                 self.store.save(identity, payload)
                 self.report('会话已本机加密保存')

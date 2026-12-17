@@ -209,8 +209,11 @@
           items.map(([value, en, zh]) => [value, language === 'zh' ? zh : en]),
           '',
         );
-        if (!pending.has(key)) $(key).value = s.options[key] || items[0][0];
-        $(key).disabled = !!s.listening && ['speaker_labels', 'echo_suppression'].includes(key);
+        const el = $(key);
+        if (!pending.has(key) && document.activeElement !== el && el.getAttribute('aria-expanded') !== 'true') {
+          el.value = s.options[key] || items[0][0];
+        }
+        el.disabled = !!s.listening && ['speaker_labels', 'echo_suppression'].includes(key);
       }
       options(
         'scene-picker',

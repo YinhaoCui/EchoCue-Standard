@@ -28,6 +28,7 @@ def streaming_events(request, parse, cancel, total_timeout=120, idle_timeout=30)
     events = queue.Queue(maxsize=128)
     stop = threading.Event()
     connection = []
+    active_conns = []
 
     def send(value):
         while not stop.is_set():
@@ -39,7 +40,7 @@ def streaming_events(request, parse, cancel, total_timeout=120, idle_timeout=30)
 
     def receive():
         try:
-            with http_pool.urlopen(request, timeout=idle_timeout) as response:
+            with http_pool.urlopen(request, timeout=idle_timeout, on_connection=active_conns.append) as response:
                 connection.append(response)
                 if stop.is_set() or cancel.is_set():
                     return
@@ -53,6 +54,7 @@ def streaming_events(request, parse, cancel, total_timeout=120, idle_timeout=30)
 
     threading.Thread(target=receive, daemon=True).start()
     started = last = time.monotonic()
+    completed = False
     try:
         while True:
             if cancel.is_set():
@@ -68,17 +70,25 @@ def streaming_events(request, parse, cancel, total_timeout=120, idle_timeout=30)
                 continue
             last = time.monotonic()
             if kind == 'end':
+                completed = True
                 return
             if kind == 'error':
                 raise value
             yield value
     finally:
         stop.set()
-        if connection:
-            try:
-                connection[0].fp.raw._sock.shutdown(socket.SHUT_RDWR)
-            except (AttributeError, OSError):
-                pass
+        if not completed:
+            for conn in list(active_conns):
+                try:
+                    if getattr(conn, 'sock', None):
+                        conn.sock.shutdown(socket.SHUT_RDWR)
+                except (AttributeError, OSError):
+                    pass
+            if connection:
+                try:
+                    connection[0].fp.raw._sock.shutdown(socket.SHUT_RDWR)
+                except (AttributeError, OSError):
+                    pass
 
 
 def local_base(value):
@@ -191,29 +201,41 @@ def cli_failure(diagnostics, code=None):
     return f'Gemini CLI 失败（退出码 {code if code is not None else "未知"}）：{hint}\n{detail}'
 
 
+_cli_config_lock = threading.Lock()
+_GEMINI_POLICY_BYTES = b'[[rule]]\ntoolName = "*"\ndecision = "deny"\npriority = 999\n'
+_GEMINI_SETTINGS_BYTES = json.dumps(
+    {
+        'tools': {'core': [], 'discoveryCommand': ''},
+        'mcp': {'allowed': [], 'serverCommand': ''},
+        'hooksConfig': {'enabled': False},
+        'skills': {'enabled': False},
+        'context': {'fileName': [], 'includeDirectoryTree': False},
+        'security': {'auth': {'selectedType': 'oauth-personal', 'enforcedType': 'oauth-personal'}},
+        'general': {'enableAutoUpdate': False, 'maxAttempts': 1},
+    }
+).encode('utf-8')
+
+
+def _ensure_static_file(path, data):
+    try:
+        if path.is_file() and path.read_bytes() == data:
+            return
+    except OSError:
+        pass
+    atomic_write(path, data)
+
+
 def cli_answer(root, prompt, model, cancel, on_text, total_timeout=120):
     args = gemini_command(root)
     work = root / 'work/gemini-qa'
     work.mkdir(parents=True, exist_ok=True)
     policy = work / 'deny-tools.toml'
-    atomic_write(policy, b'[[rule]]\ntoolName = "*"\ndecision = "deny"\npriority = 999\n')
     config_dir = work / '.gemini'
     config_dir.mkdir(exist_ok=True)
     settings = config_dir / 'settings.json'
-    atomic_write(
-        settings,
-        json.dumps(
-            {
-                'tools': {'core': [], 'discoveryCommand': ''},
-                'mcp': {'allowed': [], 'serverCommand': ''},
-                'hooksConfig': {'enabled': False},
-                'skills': {'enabled': False},
-                'context': {'fileName': [], 'includeDirectoryTree': False},
-                'security': {'auth': {'selectedType': 'oauth-personal', 'enforcedType': 'oauth-personal'}},
-                'general': {'enableAutoUpdate': False, 'maxAttempts': 1},
-            }
-        ).encode('utf-8'),
-    )
+    with _cli_config_lock:
+        _ensure_static_file(policy, _GEMINI_POLICY_BYTES)
+        _ensure_static_file(settings, _GEMINI_SETTINGS_BYTES)
     env = dict(os.environ)
     for key in ('GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GENAI_USE_VERTEXAI'):
         env.pop(key, None)

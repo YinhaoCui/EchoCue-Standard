@@ -58,8 +58,8 @@ DEFAULT_OPTIONS = {
     'max_output': option_values.SERVICE_DEFAULT,
     'content_policy': 'unrestricted',
     'question_mode': '长问题',
-    'speculate': option_values.QUESTIONS,
-    'warm_context': option_values.ON,
+    'speculate': option_values.OFF,
+    'warm_context': option_values.OFF,
     'thinking_policy': '自动',
     'incremental_context': option_values.ON,
     'spare_session': option_values.OFF,
@@ -145,16 +145,20 @@ class SettingsState:
         self.advanced['question_mode'].trace_add('write', self.change_question_mode)
         self.use_history = tk.BooleanVar(value=self.saved.get('use_history', True))
         self.mic_index = None
+        self.context_error = ''
         try:
             data = load_settings(a.data_path(a.ROOT, 'context.dpapi'))
-            self.profile = data.get('profile', '')
-            self.documents = data.get('documents', '')
-            self.context_summary = data.get('summary', '')
-            self.context_images = data.get('images', [])
-            self.saved_prompt = data.get('instructions', '')
-            if not isinstance(self.saved_prompt, str):
-                self.saved_prompt = ''
+            if not isinstance(data, dict):
+                raise ValueError('invalid context payload')
+            self.profile = data.get('profile', '') if isinstance(data.get('profile', ''), str) else ''
+            self.documents = data.get('documents', '') if isinstance(data.get('documents', ''), str) else ''
+            self.context_summary = data.get('summary', '') if isinstance(data.get('summary', ''), str) else ''
+            images = data.get('images', [])
+            self.context_images = [item for item in images if isinstance(item, dict)] if isinstance(images, list) else []
+            saved_prompt = data.get('instructions', '')
+            self.saved_prompt = saved_prompt if isinstance(saved_prompt, str) else ''
         except Exception:
+            self.context_error = '上下文文件读取失败；为保护已有内容，未覆盖原文件。'
             app_log.get('settings').warning('Saved context could not be loaded', exc_info=True)
 
     def context_changed(self):
@@ -184,6 +188,7 @@ class SettingsState:
         self.context_images.clear()
         self.update_screenshot_note()
         self.history.clear()
+        self.context_error = ''
         a.data_path(a.ROOT, 'context.dpapi').unlink(missing_ok=True)
         self.status.set('资料、历史和已保存的上下文已清空。')
 

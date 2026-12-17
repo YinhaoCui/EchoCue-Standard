@@ -17,6 +17,26 @@ def append_transcript(current, previous_source, record, separator=' '):
     return current + ('\n\n' if current else '') + record['text'], source
 
 
+def join_records(records, target=None, separator=' '):
+    parts, previous_source = [], None
+    for record in records:
+        if target is not None and record['sequence'] > target:
+            continue
+        source = (record.get('source'), record['speaker']) if record.get('speaker') else record.get('source')
+        body = record.get('body')
+        if body is None:
+            body = record['text'].split('\n', 1)[-1]
+        if parts and source == previous_source:
+            parts.append(separator)
+            parts.append(body)
+        else:
+            if parts:
+                parts.append('\n\n')
+            parts.append(record['text'])
+        previous_source = source
+    return ''.join(parts)
+
+
 class LiveTranscriber:
     def __init__(self, transcribe, emit, rate=16000, silence=0.65, max_seconds=15, threshold=100):
         self.transcribe, self.emit = transcribe, emit
@@ -150,3 +170,5 @@ class LiveTranscriber:
         self.cancel.set()
         with self.condition:
             self.condition.notify_all()
+        if getattr(self, 'thread', None) and self.thread.is_alive() and threading.current_thread() is not self.thread:
+            self.thread.join(timeout=2)

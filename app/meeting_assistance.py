@@ -114,6 +114,7 @@ class MeetingAssistance:
         self.auto_answers = AutoAnswers()
         self.echo_filter = EchoSuppressor()
         self.echo_enabled = self.advanced['echo_suppression'].get() == '1'
+        self._speaker_labels_enabled = None
         self.scene_version = 0
         self.scenes_error = ''
         self.scenes = {}
@@ -131,12 +132,16 @@ class MeetingAssistance:
         self.auto_answers = AutoAnswers()
         self.recap_target = self.recap_pending = None
         self.echo_filter.reset()
+        self._speaker_labels_enabled = None
         self.configure_meeting_audio()
 
     def configure_meeting_audio(self):
         self.echo_enabled = self.advanced['echo_suppression'].get() == '1'
         self.echo_filter.reset()
-        self.live.configure_speakers(self.advanced['speaker_labels'].get() == '1')
+        speaker_labels = self.advanced['speaker_labels'].get() == '1'
+        if speaker_labels != getattr(self, '_speaker_labels_enabled', None):
+            self._speaker_labels_enabled = speaker_labels
+            self.live.configure_speakers(speaker_labels)
 
     def feed_meeting_audio(self, source, pcm):
         self.live.feed(source, self.echo_filter.process(source, pcm, self.echo_enabled))
@@ -147,7 +152,11 @@ class MeetingAssistance:
         self.auto_answers.offer(record, self.advanced['auto_answers'].get())
 
     def meeting_tick(self):
-        if self.recap_pending is not None and self.live.completed >= self.recap_pending:
+        with self.live.lock:
+            completed = self.live.completed
+            speaking = any(state['data'] for state in self.live.sources.values()) or self.live.submitted != completed
+            quiet_since = getattr(self.live, 'last_voice', time.monotonic())
+        if self.recap_pending is not None and completed >= self.recap_pending:
             target, self.recap_pending = self.recap_pending, None
             if self.ask(target_override=target, instruction_override=RECAP, purpose='recap') is None:
                 self.recap_target = None
@@ -155,12 +164,8 @@ class MeetingAssistance:
             self.auto_answers.pending = None
             return
         if getattr(self, 'transcription_paused', False):
+            self.auto_answers.pending = None
             return
-        with self.live.lock:
-            speaking = (
-                any(state['data'] for state in self.live.sources.values()) or self.live.submitted != self.live.completed
-            )
-            quiet_since = getattr(self.live, 'last_voice', time.monotonic())
         target = self.auto_answers.ready(
             time.monotonic(),
             quiet_since,
@@ -170,7 +175,7 @@ class MeetingAssistance:
         )
         if target is not None:
             before = self.ask_revision
-            self.ask(target_override=self.live.completed, purpose='automatic')
+            self.ask(target_override=completed, purpose='automatic')
             if self.ask_revision != before:
                 self.auto_answers.dispatched(time.monotonic())
             else:

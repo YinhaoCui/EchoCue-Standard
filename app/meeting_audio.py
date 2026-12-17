@@ -34,7 +34,8 @@ class EchoSuppressor:
             if source == '电脑':
                 self.blocks.append((now, values))
                 return pcm
-            reference = np.concatenate([v for _, v in self.blocks]) if self.blocks else np.empty(0)
+            buffered = [v for _, v in self.blocks]
+        reference = np.concatenate(buffered) if buffered else np.empty(0)
         if len(values) < 160 or len(reference) < len(values):
             return pcm
         energy = float(values @ values)

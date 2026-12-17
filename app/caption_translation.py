@@ -222,34 +222,54 @@ class CaptionPresenter:
 
     def transcript(self, text):
         # Translate stable sentence groups, rather than each short ASR endpoint.
-        from live_transcription import append_transcript
+        from live_transcription import join_records
 
         with self.app.live.lock:
             records = list(self.app.live.records)
-        original, translated, source, translated_source = '', '', None, None
         if records:
-            for index, record in enumerate(records):
-                original, source = append_transcript(original, source, record)
-                if original == text and getattr(self.app, 'follow_live', True):
-                    # ASR may have finalized more records than the UI has consumed.
-                    records = records[: index + 1]
-                    break
-            if original == text:
+            matched = None
+            if join_records(records) == text:
+                matched = records
+            elif getattr(self.app, 'follow_live', True):
+                parts, source, length, target_len = [], None, 0, len(text)
+                for index, record in enumerate(records):
+                    rec_source = (
+                        (record.get('source'), record['speaker']) if record.get('speaker') else record.get('source')
+                    )
+                    body = record.get('body')
+                    if body is None:
+                        body = record['text'].split('\n', 1)[-1]
+                    if parts and rec_source == source:
+                        parts.append(' ')
+                        parts.append(body)
+                        length += 1 + len(body)
+                    else:
+                        if parts:
+                            parts.append('\n\n')
+                            length += 2
+                        parts.append(record['text'])
+                        length += len(record['text'])
+                    source = rec_source
+                    if length == target_len and ''.join(parts) == text:
+                        # ASR may have finalized more records than the UI has consumed.
+                        matched = records[: index + 1]
+                        break
+                    if length > target_len:
+                        break
+            if matched is not None:
                 grouped = (
-                    records if self.app.content_language('caption') == 'original' else self.record_batches(records)
+                    matched if self.app.content_language('caption') == 'original' else self.record_batches(matched)
                 )
+                separator = '\n\n' if self.app.content_language('caption') == 'bilingual' else ' '
+                views = []
                 for record in grouped:
                     body = self.body(
                         record.get('body', record['text'].split('\n', 1)[-1]),
                         draft=not record.get('caption_ready', True),
                     )
                     header = record['text'].split('\n', 1)[0]
-                    view = dict(record, body=body, text=self.app.locale.t(header) + '\n' + body)
-                    separator = '\n\n' if self.app.content_language('caption') == 'bilingual' else ' '
-                    translated, translated_source = append_transcript(
-                        translated, translated_source, view, separator=separator
-                    )
-                return translated
+                    views.append(dict(record, body=body, text=self.app.locale.t(header) + '\n' + body))
+                return join_records(views, separator=separator)
         parts = HEADER.split(text)
         return ''.join(self.app.locale.t(part) if HEADER.fullmatch(part) else self.body(part) for part in parts)
 
@@ -417,6 +437,9 @@ class CaptionPresenter:
         self.active_key = next(iter(self.workers), None)
         self.active = self.workers.get(self.active_key)
         self.pending.discard(key)
+        if len(self.cache) > 2000:
+            for old_key in list(self.cache)[:1000]:
+                self.cache.pop(old_key, None)
         partial = self.partials.pop(key, '')
         if error and partial:
             partial = partial.removeprefix(key[1] + '\n中文：')
@@ -500,6 +523,7 @@ class CaptionPresenter:
         self.preview_queue.clear()
         self.preview_keys.clear()
         self.active = None
+        self.active_key = None
         self.pending.clear()
         self.queue.clear()
 

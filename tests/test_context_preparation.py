@@ -57,6 +57,7 @@ class ContextPreparationTests(unittest.TestCase):
     def test_preparation_sends_context_without_polluting_history(self):
         self.ui.provider.set('Codex')
         self.ui.update_provider()
+        self.ui.advanced['warm_context'].set('on')
         self.ui.documents = 'reference fact'
         called = threading.Event()
         seen = {}
@@ -83,7 +84,9 @@ class ContextPreparationTests(unittest.TestCase):
         self.ui.token_ledger.record.assert_called()
 
     def test_disabled_preparation_does_not_call_provider(self):
-        self.ui.advanced['warm_context'].set('off')
+        self.assertEqual(self.ui.advanced['warm_context'].get(), 'off')
+        self.assertEqual(self.ui.advanced['speculate'].get(), 'off')
+        self.assertEqual(self.ui.caption_language.get(), '原文')
         with patch.object(a, 'codex_answer') as request:
             AnswerJobs.prepare_model_context(self.ui)
             request.assert_not_called()

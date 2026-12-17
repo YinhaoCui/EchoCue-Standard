@@ -99,22 +99,32 @@ class Tray:
             size = self.size
             bitmap = Bitmap(size, size)
             graphics = Graphics.FromImage(bitmap)
-            graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit
-            font = Font('Segoe Fluent Icons', size * 0.72, GraphicsUnit.Pixel)
-            if font.Name != 'Segoe Fluent Icons':  # Windows 10 has the older icon font
-                font = Font('Segoe MDL2 Assets', size * 0.72, GraphicsUnit.Pixel)
-            layout = StringFormat()
-            layout.Alignment = layout.LineAlignment = StringAlignment.Center
-            color = Color.FromArgb(255, 0, 103, 192) if on else Color.FromArgb(255, 40, 52, 66)
-            graphics.DrawString(char, font, SolidBrush(color), RectangleF(0, 0, size, size), layout)
-            graphics.Dispose()
+            font = brush = layout = None
+            try:
+                graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit
+                font = Font('Segoe Fluent Icons', size * 0.72, GraphicsUnit.Pixel)
+                if font.Name != 'Segoe Fluent Icons':  # Windows 10 has the older icon font
+                    font.Dispose()
+                    font = Font('Segoe MDL2 Assets', size * 0.72, GraphicsUnit.Pixel)
+                layout = StringFormat()
+                layout.Alignment = layout.LineAlignment = StringAlignment.Center
+                color = Color.FromArgb(255, 0, 103, 192) if on else Color.FromArgb(255, 40, 52, 66)
+                brush = SolidBrush(color)
+                graphics.DrawString(char, font, brush, RectangleF(0, 0, size, size), layout)
+            finally:
+                for resource in (brush, layout, font, graphics):
+                    if resource is not None:
+                        resource.Dispose()
             self.images[char, on] = bitmap
         return self.images[char, on]
 
     def rebuild(self):
         from System.Windows.Forms import ToolStripMenuItem, ToolStripSeparator
 
+        old_items = list(self.menu.Items)
         self.menu.Items.Clear()
+        for old in old_items:
+            old.Dispose()
         for entry in menu_entries(self.current_state()):
             if entry is None:
                 self.menu.Items.Add(ToolStripSeparator())
@@ -137,4 +147,13 @@ class Tray:
 
     def dispose(self):
         self.icon.Visible = False
+        icon_handle = getattr(self.icon, 'Icon', None)
         self.icon.Dispose()
+        if icon_handle is not None:
+            icon_handle.Dispose()
+        for old in list(self.menu.Items):
+            old.Dispose()
+        self.menu.Dispose()
+        for bitmap in self.images.values():
+            bitmap.Dispose()
+        self.images.clear()

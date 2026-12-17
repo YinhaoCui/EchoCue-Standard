@@ -231,19 +231,7 @@ class GlassBridge:
                     else:
                         self.reply(200, bridge.read_state(self.path))
                     return
-                files = {
-                    '/': 'index.html',
-                    '/app.js': 'app.js',
-                    '/context_editor.js': 'context_editor.js',
-                    '/meeting.js': 'meeting.js',
-                    '/markdown.js': 'markdown.js',
-                    '/popups.js': 'popups.js',
-                    '/style.css': 'style.css',
-                }
-                files['/workbench.js'] = 'workbench.js'
-                files['/settings_tools.js'] = 'settings_tools.js'
-                files.update({'/icons/' + p.name: 'icons/' + p.name for p in (ASSETS / 'icons').glob('*.svg')})
-                name = files.get(self.path)
+                name = bridge._static_files.get(self.path)
                 if not name:
                     self.reply(404, b'{}')
                     return
@@ -272,6 +260,19 @@ class GlassBridge:
                 except (ValueError, queue.Full):
                     self.reply(400, b'{"error":"Invalid or busy request"}')
 
+        self._static_files = {
+            '/': 'index.html',
+            '/app.js': 'app.js',
+            '/context_editor.js': 'context_editor.js',
+            '/meeting.js': 'meeting.js',
+            '/markdown.js': 'markdown.js',
+            '/popups.js': 'popups.js',
+            '/style.css': 'style.css',
+            '/workbench.js': 'workbench.js',
+            '/settings_tools.js': 'settings_tools.js',
+            **{'/icons/' + p.name: 'icons/' + p.name for p in (ASSETS / 'icons').glob('*.svg')},
+        }
+        self._usage_cache = (None, '')
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
         self.server.daemon_threads = True
         self.url = f'http://127.0.0.1:{self.server.server_port}'
@@ -289,8 +290,11 @@ class GlassBridge:
         from usage_ui import usage_lines
         from reasoning_support import choices
 
-        with a.token_ledger.lock:
-            rows = list(a.token_ledger.rows)
+        usage_key = (getattr(a.token_ledger, 'version', None), len(a.token_ledger.rows), a.session_id, a.locale.language)
+        if self._usage_cache[0] != usage_key:
+            with a.token_ledger.lock:
+                rows = list(a.token_ledger.rows)
+            self._usage_cache = (usage_key, a.locale.t(usage_lines(rows, a.session_id)))
         return dict(
             meeting=a.meeting_state() if hasattr(a, 'scenes') else {},
             speaker_note=getattr(getattr(a, 'live', None), 'speaker_note', ''),
@@ -344,7 +348,7 @@ class GlassBridge:
             status=a.locale.t(a.status.get()),
             transcript=a.transcript_view,
             output=a.output_text,
-            usage=a.locale.t(usage_lines(rows, a.session_id)),
+            usage=self._usage_cache[1],
             diagnostics=dict(
                 speed=a.inline_speed_state() if hasattr(a, 'inline_speed_state') else None,
                 api=dict(busy=getattr(a, 'check_busy', False), report=a.locale.t(getattr(a, 'inline_api_report', ''))),
@@ -633,21 +637,24 @@ class GlassBridge:
                 a.documents += '\n\n--- ' + Path(path).name + ' ---\n' + read_document(path)
                 a.context_changed()
         elif action == 'save_context':
-            from account_support import save_settings
-            from audio_answer import ROOT
-            from app_paths import data_path
+            if getattr(a, 'context_error', ''):
+                a.status.set(a.context_error)
+            else:
+                from account_support import save_settings
+                from audio_answer import ROOT
+                from app_paths import data_path
 
-            save_settings(
-                data_path(ROOT, 'context.dpapi'),
-                dict(
-                    profile=a.profile,
-                    documents=a.documents,
-                    summary=a.context_summary,
-                    images=a.context_images,
-                    instructions=a.instructions.get(),
-                ),
-            )
-            a.status.set('上下文已加密保存到本机。')
+                save_settings(
+                    data_path(ROOT, 'context.dpapi'),
+                    dict(
+                        profile=a.profile,
+                        documents=a.documents,
+                        summary=a.context_summary,
+                        images=a.context_images,
+                        instructions=a.instructions.get(),
+                    ),
+                )
+                a.status.set('上下文已加密保存到本机。')
         elif action == 'remove_image':
             remaining = [i for n, i in enumerate(a.context_images) if i.get('id', str(n)) != data.get('id')]
             if len(remaining) != len(a.context_images):

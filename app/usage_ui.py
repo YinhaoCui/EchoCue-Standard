@@ -9,12 +9,13 @@ from tkinter import ttk
 import urllib.error
 import urllib.request
 import webbrowser
+import providers
 
 
-def deepseek_balance(key, provider='DeepSeek'):
+def deepseek_balance(key, provider=providers.DEEPSEEK):
     url = (
         'https://api.deepseek.com/user/balance'
-        if provider == 'DeepSeek'
+        if provider == providers.DEEPSEEK
         else 'https://api.moonshot.cn/v1/users/me/balance'
     )
     request = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + key})
@@ -25,7 +26,7 @@ def deepseek_balance(key, provider='DeepSeek'):
         raise RuntimeError(f'余额查询 HTTP {exc.code}，请检查 Key 和账号权限。') from None
     except Exception:
         raise RuntimeError('余额查询连接失败，请稍后重试。') from None
-    if provider == 'Kimi':
+    if provider == providers.KIMI:
         if data.get('code') != 0 or not isinstance(data.get('data'), dict):
             raise RuntimeError('Kimi 官方未返回有效余额。')
         balance = data['data']
@@ -57,7 +58,7 @@ def usage_lines(rows, session_id):
     def empty():
         return {'count': 0, 'session': 0, 'tokens': 0, 'unknown': 0, 'input': 0, 'output': 0, 'reports': 0}
 
-    groups = {name: empty() for name in ('DeepSeek', 'Kimi', '通义千问（北京）', 'Gemini')}
+    groups = {name: empty() for name in (providers.DEEPSEEK, providers.KIMI, providers.QWEN, providers.GEMINI)}
     for row in rows:
         group = groups.setdefault(row['provider'], empty())
         group['count'] += 1
@@ -100,7 +101,7 @@ class UsageUI:
         self.quota_button = ttk.Button(controls, text='刷新 Codex 官方额度', command=self.refresh_codex_quota)
         self.quota_button.pack(side='left')
         ttk.Button(controls, text='DeepSeek 余额', command=self.refresh_deepseek_balance).pack(side='left', padx=6)
-        ttk.Button(controls, text='Kimi 余额', command=lambda: self.refresh_deepseek_balance('Kimi')).pack(
+        ttk.Button(controls, text='Kimi 余额', command=lambda: self.refresh_deepseek_balance(providers.KIMI)).pack(
             side='left', padx=4
         )
         ttk.Button(
@@ -162,7 +163,7 @@ class UsageUI:
 
         threading.Thread(target=read, daemon=True).start()
 
-    def refresh_deepseek_balance(self, provider='DeepSeek'):
+    def refresh_deepseek_balance(self, provider=providers.DEEPSEEK):
         if provider in self.balance_busy:
             return
         key = (
@@ -170,7 +171,7 @@ class UsageUI:
             if self.provider.get() == provider
             else self.api_settings.get(provider, {}).get('key', '')
         )
-        attribute = 'deepseek_balance_text' if provider == 'DeepSeek' else 'kimi_balance_text'
+        attribute = 'deepseek_balance_text' if provider == providers.DEEPSEEK else 'kimi_balance_text'
         if not key:
             setattr(self, attribute, provider + '：请先在展开设置中填写 API Key。')
             self.render_usage()

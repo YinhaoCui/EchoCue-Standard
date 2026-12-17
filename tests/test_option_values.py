@@ -17,7 +17,7 @@ class OptionValueTests(unittest.TestCase):
         self.assertEqual(o.normalize('deadline', '45'), '45')
         self.assertEqual(o.normalize('deadline', '-5'), 'unlimited')
         self.assertEqual(o.normalize('max_output', None), 'service_default')
-        self.assertEqual(o.normalize('warm_context', 'yes'), 'on')
+        self.assertEqual(o.normalize('warm_context', 'yes'), 'off')
 
     def test_validate_rejects_values_the_interface_never_sends(self):
         self.assertEqual(o.validate('speculate', 'segments'), 'segments')

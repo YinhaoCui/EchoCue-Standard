@@ -391,12 +391,21 @@ async function command(action, data = {}) {
     throw error;
   }
 }
+let pendingSeq = 0;
+const pendingTokens = new Map();
 async function save(id, value) {
+  const tokenId = ++pendingSeq;
   pending.set(id, value);
+  pendingTokens.set(id, tokenId);
   try {
     await command('settings', { values: { [id]: value } });
   } finally {
-    setTimeout(() => pending.delete(id), 500);
+    setTimeout(() => {
+      if (pendingTokens.get(id) === tokenId) {
+        pending.delete(id);
+        pendingTokens.delete(id);
+      }
+    }, 500);
   }
 }
 const fields = [
@@ -637,8 +646,6 @@ document.addEventListener('scroll', positionMenus, true);
 document.addEventListener('pointerdown', (event) => {
   if (!event.target.closest('.menu,#more,#layout-button')) toggleMenu(null);
 });
-$('context-toggle').onclick = () => ($('context-drawer').hidden = !$('context-drawer').hidden);
-$('context-close').onclick = () => ($('context-drawer').hidden = true);
 
 // Move the context panel independently; its content remains selectable.
 const contextDrawer = $('context-drawer');
@@ -912,38 +919,61 @@ const feed = {
   texts: { transcript: { v: null, text: '' }, output: { v: null, text: '' } },
 };
 function mergeFeed(data) {
+  let baseChanged = false,
+    textChanged = false;
   if (data.boot !== feed.boot) {
     feed.boot = data.boot;
     for (const key in feed.texts) feed.texts[key] = { v: null, text: '' };
+    baseChanged = true;
+    textChanged = true;
   }
   feed.rev = data.rev;
-  if (data.state) feed.base = data.state;
+  if (data.state) {
+    feed.base = data.state;
+    baseChanged = true;
+  }
   for (const key of ['transcript', 'output']) {
     const entry = data[key];
     if (!entry) continue;
     const now = feed.texts[key];
     now.text = 'text' in entry ? entry.text : now.text.slice(0, entry.keep) + entry.add;
     now.v = entry.v;
+    textChanged = true;
   }
-  return feed.base && { ...feed.base, transcript: feed.texts.transcript.text, output: feed.texts.output.text };
+  const state =
+    feed.base && { ...feed.base, transcript: feed.texts.transcript.text, output: feed.texts.output.text };
+  return { state, baseChanged, textChanged };
 }
 async function poll() {
   if (inFlight) return;
   inFlight = true;
   let delay = 0;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
   try {
     const have = feed.texts,
       query = `rev=${feed.rev}&boot=${feed.boot}&tv=${have.transcript.v ?? ''}&ov=${have.output.v ?? ''}&wait=1`;
-    const response = await fetch('/state?' + query, { headers: { 'X-Listener-Token': token } });
+    const response = await fetch('/state?' + query, {
+      headers: { 'X-Listener-Token': token },
+      signal: controller.signal,
+    });
     if (!response.ok) throw new Error();
-    const state = mergeFeed(await response.json());
-    if (state) render(state);
+    const { state, baseChanged, textChanged } = mergeFeed(await response.json());
+    if (state) {
+      if (baseChanged) render(state);
+      else if (textChanged) {
+        current = state;
+        textStream('transcript', state.transcript);
+        textStream('output', state.output);
+      }
+    }
     document.body.classList.remove('offline');
   } catch {
     document.body.classList.add('offline');
     $('status').textContent = t('Connection lost. Reconnecting…');
     delay = 1000;
   } finally {
+    clearTimeout(timer);
     inFlight = false;
     setTimeout(poll, delay);
   }
@@ -1420,14 +1450,31 @@ function applyTransparency(value) {
   updateHalo();
 }
 $('listen_transparency').addEventListener('input', () => applyTransparency($('listen_transparency').value));
-let contextImageSignature = '',
-  contextImageUrls = [];
+let contextImageSignature = '';
+const contextImageCache = new Map();
+function mountContextImage(figure, item, url) {
+  const img = document.createElement('img');
+  img.src = url;
+  img.alt = item.title;
+  img.tabIndex = 0;
+  img.setAttribute('role', 'button');
+  img.ondblclick = () => window.settingsTools?.openImage(item.id);
+  img.onkeydown = (e) => {
+    if (e.key === 'Enter') window.settingsTools?.openImage(item.id);
+  };
+  figure.prepend(img);
+}
 async function renderContextImages(images) {
   const signature = JSON.stringify(images);
   if (signature === contextImageSignature) return;
   contextImageSignature = signature;
-  contextImageUrls.forEach((url) => URL.revokeObjectURL(url));
-  contextImageUrls = [];
+  const keepIds = new Set(images.map((item) => item.id));
+  for (const [id, url] of contextImageCache) {
+    if (!keepIds.has(id)) {
+      URL.revokeObjectURL(url);
+      contextImageCache.delete(id);
+    }
+  }
   const host = $('context-images');
   host.replaceChildren();
   if (!images.length) {
@@ -1448,23 +1495,22 @@ async function renderContextImages(images) {
     remove.textContent = language === 'zh' ? '移除截图' : 'Remove screenshot';
     remove.onclick = () => command('remove_image', { id: item.id });
     figure.append(remove);
+    const cached = contextImageCache.get(item.id);
+    if (cached) {
+      mountContextImage(figure, item, cached);
+      continue;
+    }
     try {
       const response = await fetch('/image/' + encodeURIComponent(item.id), { headers: { 'X-Listener-Token': token } });
       if (!response.ok) throw Error('Image unavailable');
       const blob = await response.blob();
-      if (contextImageSignature !== signature) return;
       const url = URL.createObjectURL(blob);
-      contextImageUrls.push(url);
-      const img = document.createElement('img');
-      img.src = url;
-      img.alt = item.title;
-      img.tabIndex = 0;
-      img.setAttribute('role', 'button');
-      img.ondblclick = () => window.settingsTools?.openImage(item.id);
-      img.onkeydown = (e) => {
-        if (e.key === 'Enter') window.settingsTools?.openImage(item.id);
-      };
-      figure.prepend(img);
+      if (contextImageSignature !== signature) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+      contextImageCache.set(item.id, url);
+      mountContextImage(figure, item, url);
     } catch {
       caption.textContent = item.title + ' — ' + (language === 'zh' ? '预览不可用' : 'Preview unavailable');
     }

@@ -82,7 +82,7 @@ def _give(key, conn):
     conn.close()
 
 
-def _send(key, path, request, timeout):
+def _send(key, path, request, timeout, on_connection=None):
     headers = {'User-Agent': 'audio-answer', **dict(request.header_items())}
     for attempt in (0, 1):
         conn = _take(key) if attempt == 0 else None
@@ -92,6 +92,8 @@ def _send(key, path, request, timeout):
         else:
             conn.timeout = timeout
             conn.sock.settimeout(timeout)
+        if on_connection is not None:
+            on_connection(conn)
         try:
             conn.request(request.get_method(), path, body=request.data, headers=headers)
             return conn, conn.getresponse()
@@ -105,7 +107,7 @@ def _send(key, path, request, timeout):
 
 
 @contextmanager
-def urlopen(request, timeout):
+def urlopen(request, timeout, on_connection=None):
     """Drop-in for ``urllib.request.urlopen`` used as a context manager."""
     target = None
     if not _urlopen_replaced() and isinstance(request, urllib.request.Request):
@@ -116,13 +118,13 @@ def urlopen(request, timeout):
         return
     key, path = target
     try:
-        conn, response = _send(key, path, request, timeout)
+        conn, response = _send(key, path, request, timeout, on_connection=on_connection)
     except (OSError, http.client.HTTPException) as exc:
         raise urllib.error.URLError(exc) from None
     reusable = False
     try:
         if response.status >= 300:
-            body = response.read()
+            body = response.read(65536)
             raise urllib.error.HTTPError(
                 request.full_url, response.status, response.reason, response.headers, io.BytesIO(body)
             )

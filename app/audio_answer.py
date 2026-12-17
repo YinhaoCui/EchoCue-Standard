@@ -110,7 +110,7 @@ class App(
         self.locale = Locale(root, self.saved.get('ui_language', 'en'))
         self.caption_language = tk.StringVar(
             value={'en': 'English', 'zh': '中文', 'original': '原文', 'bilingual': '中英双语'}.get(
-                self.saved.get('caption_language', self.locale.language), 'English'
+                self.saved.get('caption_language', 'original'), '原文'
             )
         )
         self.answer_language = tk.StringVar(
@@ -194,7 +194,10 @@ class App(
 
     @property
     def output_text(self):
-        return ''.join(self.output_parts)
+        if getattr(self, '_output_dirty', True):
+            self._output_cache = ''.join(self.output_parts)
+            self._output_dirty = False
+        return self._output_cache
 
     def window_hotkey(self, action):
         """Window shortcuts act on the web host window; glass_desktop replaces this."""
@@ -585,6 +588,7 @@ class App(
             self.output_parts = []
             self.job_regions = {}
         self.output_parts.append(text)
+        self._output_dirty = True
 
     def render_live_transcript(self):
         from caption_translation import display_transcript
@@ -655,7 +659,7 @@ class App(
         except queue.Empty:
             pass
         except Exception as exc:
-            self.cancel_answer('界面事件处理失败，已恢复回答按钮：' + type(exc).__name__)
+            self.status.set('界面事件处理失败：' + type(exc).__name__)
         finally:
             if not self.closed:
                 if not closing and hasattr(self, 'auto_answers'):
@@ -845,16 +849,16 @@ class App(
             return
         self.closing = True
         self.captions.close()
-        threading.Thread(target=self.generation_lanes.close, daemon=True).start()
         from claude_support import close_service as close_claude
-
-        threading.Thread(target=close_claude, daemon=True).start()
         from codex_service import close_service
-
-        threading.Thread(target=close_service, daemon=True).start()
         from antigravity_support import close_service as close_agy
 
-        threading.Thread(target=close_agy, daemon=True).start()
+        service_threads = [
+            threading.Thread(target=fn, daemon=True)
+            for fn in (self.generation_lanes.close, close_claude, close_service, close_agy)
+        ]
+        for thread in service_threads:
+            thread.start()
         import http_pool
 
         http_pool.close_all()
@@ -872,8 +876,7 @@ class App(
         self.cancel.set()
         for job in self.jobs.values():
             job['cancel'].set()
-        if self.hotkey_thread_id:
-            ctypes.windll.user32.PostThreadMessageW(self.hotkey_thread_id, 0x0012, 0, 0)
+        self.stop_hotkey()
         # A stuck audio driver must not hold Tk's event loop or the other device.
         stopped = [threading.Event(), threading.Event()]
 
@@ -916,25 +919,31 @@ class App(
             finally:
                 writer = self.session_writer
                 saved = threading.Event()
+                cleanup_threads = []
+                for device, done in zip((self.capture, self.mic), stopped):
+
+                    def cleanup(device=device, done=done):
+                        done.wait(timeout=1.5)
+                        try:
+                            device.close()
+                        except Exception:
+                            pass
+
+                    t = threading.Thread(target=cleanup, daemon=True)
+                    t.start()
+                    cleanup_threads.append(t)
 
                 def finish_save():
                     try:
                         if writer:
                             writer.close()
                     finally:
+                        wait_until = time.monotonic() + 1.5
+                        for thread in (*service_threads, *cleanup_threads):
+                            thread.join(timeout=max(0.0, wait_until - time.monotonic()))
                         saved.set()
 
                 threading.Thread(target=finish_save, daemon=True).start()
-                for device, done in zip((self.capture, self.mic), stopped):
-
-                    def cleanup(device=device, done=done):
-                        done.wait()
-                        try:
-                            device.close()
-                        except Exception:
-                            pass
-
-                    threading.Thread(target=cleanup, daemon=True).start()
 
                 def destroy_when_saved():
                     if saved.is_set():

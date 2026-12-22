@@ -154,7 +154,9 @@ class SettingsState:
             self.documents = data.get('documents', '') if isinstance(data.get('documents', ''), str) else ''
             self.context_summary = data.get('summary', '') if isinstance(data.get('summary', ''), str) else ''
             images = data.get('images', [])
-            self.context_images = [item for item in images if isinstance(item, dict)] if isinstance(images, list) else []
+            self.context_images = (
+                [item for item in images if isinstance(item, dict)] if isinstance(images, list) else []
+            )
             saved_prompt = data.get('instructions', '')
             self.saved_prompt = saved_prompt if isinstance(saved_prompt, str) else ''
         except Exception:

@@ -164,7 +164,12 @@ class StreamingLiveTranscriber(LiveTranscriber):
                         from meeting_audio import LocalSpeakers
 
                         with self.lock:
-                            first = max((int(r['speaker'].split()[-1]) for r in self.records if r.get('speaker')), default=0) + 1
+                            first = (
+                                max(
+                                    (int(r['speaker'].split()[-1]) for r in self.records if r.get('speaker')), default=0
+                                )
+                                + 1
+                            )
                         speakers = LocalSpeakers(self.root, first)
                         self.speaker_note = 'Local speaker labels enabled / 本地说话人标注已开启'
                     except Exception as exc:

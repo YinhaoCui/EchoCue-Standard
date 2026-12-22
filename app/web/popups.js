@@ -317,11 +317,9 @@
     ) {
       root.setAttribute('autocomplete', 'off');
     }
-    root
-      .querySelectorAll('input:not([type=range]):not([type=checkbox]):not([type=color]), textarea')
-      .forEach((el) => {
-        if (!el.hasAttribute('autocomplete')) el.setAttribute('autocomplete', 'off');
-      });
+    root.querySelectorAll('input:not([type=range]):not([type=checkbox]):not([type=color]), textarea').forEach((el) => {
+      if (!el.hasAttribute('autocomplete')) el.setAttribute('autocomplete', 'off');
+    });
   }
   new MutationObserver((records) => {
     for (const record of records) {

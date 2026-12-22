@@ -940,8 +940,7 @@ function mergeFeed(data) {
     now.v = entry.v;
     textChanged = true;
   }
-  const state =
-    feed.base && { ...feed.base, transcript: feed.texts.transcript.text, output: feed.texts.output.text };
+  const state = feed.base && { ...feed.base, transcript: feed.texts.transcript.text, output: feed.texts.output.text };
   return { state, baseChanged, textChanged };
 }
 async function poll() {

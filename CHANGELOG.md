@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.7
+
+- Keep following the newest transcript and answer after a visit to Settings, unless the reader had scrolled up.
+- Make the context panel and the classic menus solid, so reading text no longer shows through them.
+- Keep the listening toolbar on screen at the minimum window size, and stop the classic transparency slider sliding under its neighbours.
+- Translate the remaining English tooltips and screen-reader names in the Chinese interface.
+- Turn context preparation, speculative answers and transcript translation off by default for new settings; saved choices are kept.
+- Keep a saved context file that cannot be read instead of overwriting it, and fix saving when switching between sessions.
+- Clean up provider command-line processes, threads, temporary folders and tray icon resources on exit.
+- Send only changed text to the page while an answer streams, and reuse provider connections after a cancelled request.
+
 ## 1.0.6
 
 - Ask whether to minimize to the tray or quit when the window is closed, with an option to remember the answer (Settings → Window appearance → Close button). Alt+F4 and the taskbar's Close window follow the same setting; sign-out and shutdown still quit.

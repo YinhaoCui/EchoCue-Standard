@@ -290,7 +290,12 @@ class GlassBridge:
         from usage_ui import usage_lines
         from reasoning_support import choices
 
-        usage_key = (getattr(a.token_ledger, 'version', None), len(a.token_ledger.rows), a.session_id, a.locale.language)
+        usage_key = (
+            getattr(a.token_ledger, 'version', None),
+            len(a.token_ledger.rows),
+            a.session_id,
+            a.locale.language,
+        )
         if self._usage_cache[0] != usage_key:
             with a.token_ledger.lock:
                 rows = list(a.token_ledger.rows)

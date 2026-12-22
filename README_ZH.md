@@ -50,6 +50,8 @@ EchoCue 把这几步连在一起：在本地转录电脑声音与麦克风，带
 
 发布包功能以对应的 [Release 说明](https://github.com/YinhaoCui/EchoCue-Standard/releases)为准；本页同时介绍当前源码中的能力。
 
+以后更新可在 **设置 → 偏好 → 软件更新** 中完成，详见[用户指南](docs/USER_GUIDE.md#updates)。
+
 ## 快速上手
 
 1. **选模型**：选择回答通道与模型，按要求填写 API Key、登录本机 CLI，或启动 LM Studio 服务。

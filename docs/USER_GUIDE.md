@@ -89,6 +89,17 @@ Results show first body text, completion time, average characters per second, re
 
 Task cards distinguish dispatch, transcription wait, context preparation, model first text, receipt, first display, UI queueing, and completion. First-display timing is an application measurement, not a physical screen measurement. Speculation may shorten the wait after a keypress while still consuming earlier model computation. No subsecond guarantee is made.
 
+## Updates
+
+Open **Settings → Preferences → Updates** and select **Check for updates**. When a newer release exists, the same button downloads it and then restarts the app to install it. Pause transcription and let running answers finish first. **Check when the app starts** is off by default; it only looks for a release and never downloads one.
+
+- **Installed with Setup:** the new Setup program runs with its own progress window, then the app opens again.
+- **Portable folder:** the new files are unpacked beside the app and swapped in after it exits. `_internal/data` and `_internal/work` stay as they are. If a file is locked, the old version is put back. Close every copy opened from the same folder first.
+- **Source checkout:** a clean `main` branch is fast-forwarded. A checkout with local changes, another branch, or changed dependencies is left for you to update with git.
+
+A download is used only if it matches the SHA-256 checksum GitHub publishes for it.
+If an update does not finish, the Updates group says so at the next start; the reason is in `work/updates/update.log`.
+
 ## Window controls
 
 Open **Settings → Shortcuts** to edit all six global shortcuts, restore their defaults, and save/apply them. The Listen menu and workspace rail open this same section. Invalid or duplicate combinations retain your edits for correction and leave the current bindings unchanged. Registration status is shown in the page; a combination occupied by another application must be changed. Reset loads a draft and only takes effect after Save and apply. The editor does not open a separate native window.

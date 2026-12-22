@@ -79,6 +79,7 @@ def fixture_state():
         jobs=[],
         native=dict(topmost=False),
         closing=False,
+        update=dict(state='idle', version='1.0.0', latest='', progress=0, message='', last=''),
     )
 
 
@@ -120,6 +121,7 @@ class FakeBridge:
                     '/meeting.js': 'meeting.js',
                     '/markdown.js': 'markdown.js',
                     '/popups.js': 'popups.js',
+                    '/updates.js': 'updates.js',
                     '/style.css': 'style.css',
                 }.get(self.path)
                 if self.path == '/workbench.js':

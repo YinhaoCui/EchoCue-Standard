@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.8
+
+- Check GitHub for a newer release from Settings → Preferences → Updates, download it, and restart to install it. Checking at start-up is off by default.
+
 ## 1.0.7
 
 - Keep following the newest transcript and answer after a visit to Settings, unless the reader had scrolled up.

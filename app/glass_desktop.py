@@ -327,6 +327,7 @@ def main():
 
     app.window_hotkey = window_hotkey
     root.withdraw()
+    bridge.updates.begin(check=app.advanced['check_updates'].get() == '1')
     bridge.tick()
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
     # Avoid putting the session bearer token in process arguments or a disk file.

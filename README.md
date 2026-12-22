@@ -52,6 +52,8 @@ The portable package includes Python, dependencies, and local transcription mode
 
 Check the matching [release notes](https://github.com/YinhaoCui/EchoCue-Standard/releases) for packaged features. This page also describes capabilities in the current source tree.
 
+To update later, open **Settings → Preferences → Updates**. See the [user guide](docs/USER_GUIDE.md#updates).
+
 ## Quick start
 
 1. **Choose a model:** select an answer provider and model. Configure its API key, authenticate its local CLI, or start LM Studio as appropriate.

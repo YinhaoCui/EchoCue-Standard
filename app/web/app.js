@@ -898,6 +898,7 @@ function render(s) {
 
   window.contextEditor?.render(s);
   window.meetingUI?.render(s);
+  window.updatePanel?.render(s);
   renderContextImages(s.images);
   renderReadingLayout(s.options);
   renderPresets(s.options.listen_presets);

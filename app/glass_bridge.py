@@ -13,6 +13,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from state_feed import StateFeed
+import updates
 from prompt_templates import builtin_prompts, templates_with_writing_rules
 from hotkey_settings import DEFAULTS as HOTKEY_DEFAULTS, taken_elsewhere
 
@@ -165,6 +166,7 @@ class GlassBridge:
         self.token = secrets.token_urlsafe(32)
         self.commands = queue.Queue(maxsize=100)
         self.feed = StateFeed()
+        self.updates = updates.Updater()
         self.image_data = {}
         self.window_state = dict(
             topmost=False,
@@ -267,6 +269,7 @@ class GlassBridge:
             '/meeting.js': 'meeting.js',
             '/markdown.js': 'markdown.js',
             '/popups.js': 'popups.js',
+            '/updates.js': 'updates.js',
             '/style.css': 'style.css',
             '/workbench.js': 'workbench.js',
             '/settings_tools.js': 'settings_tools.js',
@@ -370,6 +373,7 @@ class GlassBridge:
             jobs=presentation_jobs(a),
             native=self.window_state,
             closing=getattr(a, 'closing', False),
+            update=self.updates.snapshot(),
         )
 
     def settings(self, data):
@@ -422,6 +426,10 @@ class GlassBridge:
             a.advanced[key].set(value)
         for key, value in presentation.items():
             a.advanced[key].set(value)
+        if 'check_updates' in data:
+            if data['check_updates'] not in ('0', '1'):
+                raise ValueError('Invalid update setting')
+            a.advanced['check_updates'].set(data['check_updates'])
         if 'background_mode' in data:
             if data['background_mode'] not in ('translucent', 'frosted', 'opaque'):
                 raise ValueError('Unknown background mode')
@@ -689,6 +697,19 @@ class GlassBridge:
             webbrowser.open(pages[data['provider']])
         elif action in ('sessions', 'screenshots'):
             getattr(a, dict(sessions='session_browser', screenshots='screenshot_manager')[action])()
+        elif action == 'update_check':
+            self.updates.check()
+        elif action == 'update_download':
+            self.updates.fetch()
+        elif action == 'update_install':
+            if a.capture.active() or a.mic.active() or any(not job.get('done') for job in a.jobs.values()):
+                self.updates.set(message=updates.BUSY)
+            elif self.updates.install():
+                a.close()
+        elif action == 'update_page':
+            import webbrowser
+
+            webbrowser.open(f'https://github.com/{updates.REPOSITORY}/releases/latest')
         elif action == 'close':
             a.close()
         else:
@@ -709,6 +730,14 @@ class GlassBridge:
                     'Command %r failed', command.get('action') if isinstance(command, dict) else command, exc_info=True
                 )
                 self.app.status.set(str(exc))
+        found = self.updates.take_notice()
+        if found:
+            zh = self.app.locale.language == 'zh'
+            self.app.status.set(
+                f'发现新版本 {found}，可在“设置 → 偏好”中更新。'
+                if zh
+                else f'Version {found} is available. Update it in Settings → Preferences.'
+            )
         try:
             self.feed.publish(self.snapshot())
         except Exception as exc:

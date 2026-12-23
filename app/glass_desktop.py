@@ -9,11 +9,13 @@ import sys
 import threading
 import urllib.request
 import single_instance
+import taskbar_identity
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'vendor'))
 
 APP_ID = 'EchoCue-Standard.Desktop'
+APP_NAME = 'EchoCue Standard'
 
 
 def hit_surfaces(rects, scale):
@@ -216,7 +218,7 @@ def host(url, token):
 
     desktop_api = API()
     window = webview.create_window(
-        'EchoCue Standard',
+        APP_NAME,
         url + '/#' + token,
         js_api=desktop_api,
         width=1180,
@@ -373,6 +375,7 @@ def host(url, token):
             # Never fade the HWND: background alpha belongs exclusively to CSS.
             window.native.Opacity = 1.0
             window.native.Icon = Icon(str(ROOT / 'app/assets/echocue.ico'))
+            taskbar_identity.apply(window.native.Handle.ToInt64(), ROOT, APP_ID, APP_NAME)
             window.native.webview.DefaultBackgroundColor = Color.FromArgb(0, 0, 0, 0)
 
             class Margins(ctypes.Structure):

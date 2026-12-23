@@ -1,4 +1,4 @@
-"""Windows desktop host for EchoCue Standard."""
+"""WebView host and the existing Tk controller run on independent main threads."""
 
 import json
 import math
@@ -8,15 +8,55 @@ import subprocess
 import sys
 import threading
 import urllib.request
-from app_paths import ROOT
 import single_instance
 
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / 'vendor'))
+
 APP_ID = 'EchoCue-Standard.Desktop'
-MIN_SIZE = (760, 560)
+
+
+def hit_surfaces(rects, scale):
+    """Turn the page's logical surface rects into physical (x, y, w, h, radius)."""
+    surfaces = []
+    for rect in rects:
+        if not isinstance(rect, list) or len(rect) != 5:
+            continue
+        try:
+            x, y, w, h, radius = [float(v) * scale for v in rect]
+        except (TypeError, ValueError):
+            continue
+        if all(math.isfinite(v) for v in (x, y, w, h, radius)) and w > 0 and h > 0:
+            surfaces.append((x, y, w, h, max(0.0, min(radius, w / 2, h / 2))))
+    return surfaces
+
+
+def on_surface(px, py, surfaces):
+    """True when a physical client point is on one of the rounded surfaces."""
+    for x, y, w, h, r in surfaces:
+        if not (x <= px < x + w and y <= py < y + h):
+            continue
+        # Inside the box; only the four rounded corners can still miss.
+        dx = max(x + r - px, px - (x + w - r), 0)
+        dy = max(y + r - py, py - (y + h - r), 0)
+        if dx * dx + dy * dy <= r * r:
+            return True
+    return False
+
+
+def host_state(reply):
+    """The window settings and closing flag from a /state reply.
+
+    /state answers {'boot', 'rev', 'state': {...}}; a reader with no revision
+    always gets the full 'state'. Older replies were the snapshot itself.
+    """
+    state = reply.get('state', reply) if isinstance(reply, dict) else {}
+    native = state.get('native') if isinstance(state, dict) else None
+    return (native if isinstance(native, dict) else {}), bool(isinstance(state, dict) and state.get('closing'))
 
 
 def set_topmost(window, value, sync_activation=lambda: None):
-    """Apply pin and activation policy together on the native UI thread."""
+    """pywebview's WinForms on_top setter does not marshal to the UI thread."""
     from System import Action
 
     def apply():
@@ -29,6 +69,9 @@ def set_topmost(window, value, sync_activation=lambda: None):
         window.native.Invoke(Action(apply))
     else:
         apply()
+
+
+MIN_SIZE = (760, 560)
 
 
 def resize_size(width, height):
@@ -58,17 +101,26 @@ def resize_rect(width, height, left=None, top=None):
 
 
 def host(url, token):
+    # Set the controller's transparent base before WebView2 initialization.
+    os.environ['WEBVIEW2_DEFAULT_BACKGROUND_COLOR'] = '00000000'
     import webview
+    import ctypes
 
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
+    surface_layout = [None]
+    surfaces = [None]  # physical hit rects; None until the page reports them
+    region_cleared = [False]
     activation_guard = [None]
-    surface_layout = [{}]
+    backdrop = [None]
+    refresh_backdrop = [lambda: None]
 
     def update_activation():
         guard = activation_guard[0]
         if guard is None:
             return
-        policy = surface_layout[0]
+        policy = surface_layout[0] or {}
         was_guarded = guard.enabled
+        # Only a pinned reading window should leave focus with the other app.
         guard.set_enabled(bool(window.on_top and policy.get('mouse_only')))
         guard.set_topmost(window.on_top)
         if was_guarded and policy.get('keyboard_editing') is True:
@@ -92,13 +144,40 @@ def host(url, token):
             window.native.Invoke(Action(move))
 
         def shape(self, layout):
-            if not isinstance(layout, dict):
-                return False
+            """Record where the visible web surfaces are, for click-through.
+
+            The window is not clipped: DWM blends the page's own alpha, so every
+            rounded edge keeps its anti-aliasing. A binary GDI window region cut
+            those edges into steps and showed a pale ring wherever it held no paint.
+            """
+            import ctypes
+            from ctypes import wintypes
+
+            if not isinstance(layout, dict) or not 100 <= layout.get('width', 0) <= 10000:
+                return
+            rectangles = layout.get('rects', [])
+            if not isinstance(rectangles, list) or len(rectangles) > 40:
+                return
             surface_layout[0] = layout
             if activation_guard[0] is not None:
                 from System import Action
 
+                # Do not wait on the UI thread from a WebView bridge callback.
                 window.native.BeginInvoke(Action(update_activation))
+            user = ctypes.WinDLL('user32')
+            user.GetClientRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+            user.SetWindowRgn.argtypes = [wintypes.HWND, wintypes.HANDLE, wintypes.BOOL]
+            hwnd = window.native.Handle.ToInt64()
+            client = wintypes.RECT()
+            if not user.GetClientRect(hwnd, ctypes.byref(client)) or client.right <= 0:
+                return
+            surfaces[0] = hit_surfaces(rectangles, client.right / layout['width'])
+            if not region_cleared[0]:
+                user.SetWindowRgn(hwnd, None, True)  # drop any region an older build set
+                region_cleared[0] = True
+            from System import Action
+
+            window.native.BeginInvoke(Action(refresh_backdrop[0]))
             return True
 
         def resize(self, width, height, left=None, top=None):
@@ -135,23 +214,20 @@ def host(url, token):
             elif choice == 'quit':
                 quit_app()
 
+    desktop_api = API()
     window = webview.create_window(
         'EchoCue Standard',
         url + '/#' + token,
-        js_api=API(),
+        js_api=desktop_api,
         width=1180,
         height=840,
         min_size=MIN_SIZE,
         frameless=True,
         easy_drag=False,
-        background_color='#18212a',
+        transparent=True,
         text_select=True,
     )
     stopped = threading.Event()
-    tray = [None]
-    latest = [{}]
-    quitting = [False]  # set before every real close; other closes ask first
-    tray_hinted = [False]
 
     def fetch(path='/state', body=None):
         request = urllib.request.Request(
@@ -160,14 +236,13 @@ def host(url, token):
         with urllib.request.urlopen(request, timeout=3) as response:
             return json.load(response)
 
-    def send(payload):
-        def run():
-            try:
-                fetch('/command', json.dumps(payload).encode('utf-8'))
-            except (OSError, ValueError):
-                pass
+    latest = [{}]  # the newest full /state snapshot, for the tray menu
+    tray = [None]
+    quitting = [False]  # set before every real close; other closes ask first
+    tray_hinted = [False]
 
-        threading.Thread(target=run, daemon=True).start()
+    def send(payload):
+        threading.Thread(target=lambda: fetch('/command', json.dumps(payload).encode('utf-8')), daemon=True).start()
 
     def quit_app():
         quitting[0] = True
@@ -196,16 +271,17 @@ def host(url, token):
             window.evaluate_js('window.askClose && askClose()')
 
     def show_window(view=None):
+        window.show()
+        window.restore()
+        set_topmost(window, latest[0].get('native', {}).get('topmost'), update_activation)
         import ctypes
         from ctypes import wintypes
 
-        window.show()
-        window.restore()
         user32 = ctypes.WinDLL('user32', use_last_error=True)
         user32.SetForegroundWindow.argtypes = [wintypes.HWND]
         user32.SetForegroundWindow.restype = wintypes.BOOL
         user32.SetForegroundWindow(window.native.Handle.ToInt64())
-        if view:
+        if view:  # evaluate_js waits on the UI thread, so never call it from there
             threading.Thread(
                 target=lambda: window.evaluate_js(
                     "document.querySelector('button[data-view=%s]').click()" % json.dumps(view)
@@ -213,7 +289,7 @@ def host(url, token):
                 daemon=True,
             ).start()
 
-    def pick(key):
+    def tray_pick(key):
         if key in ('show', 'listen', 'settings'):
             show_window(None if key == 'show' else key)
         elif key in ('start', 'pause'):
@@ -225,48 +301,235 @@ def host(url, token):
 
     def closed():
         stopped.set()
+        # Tell the controller first: nothing below may keep it running.
         try:
             fetch('/command', b'{"action":"close"}')
-        except (OSError, ValueError):
+        except Exception:
             pass
-        if tray[0]:
-            tray[0].dispose()
+        if tray[0]:  # otherwise a dead icon stays in the tray until hovered
+            try:
+                tray[0].dispose()
+            except Exception:
+                pass
 
     window.events.closed += closed
 
-    def sync():
+    def click_through(hwnd):
+        """Let clicks on empty, see-through parts of the window reach the desktop.
+
+        Windows routes a click by window, not by pixel alpha, so this follows the
+        cursor: off every surface the window becomes WS_EX_LAYERED|WS_EX_TRANSPARENT,
+        on one it takes clicks again. A held button never flips it, so a drag that
+        leaves a surface keeps its capture.
+        """
+        import ctypes
+        from ctypes import wintypes
+        from System import Action
+
+        user = ctypes.WinDLL('user32')
+        user.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
+        user.ScreenToClient.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
+        user.GetAsyncKeyState.argtypes = [ctypes.c_int]
+        user.GetAsyncKeyState.restype = ctypes.c_short
+        user.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
+        user.GetWindowLongPtrW.restype = ctypes.c_ssize_t
+        user.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
+        state = None
+        while not stopped.wait(0.03):
+            point = wintypes.POINT()
+            if not user.GetCursorPos(ctypes.byref(point)) or not user.ScreenToClient(hwnd, ctypes.byref(point)):
+                continue
+            held = any(user.GetAsyncKeyState(key) & 0x8000 for key in (1, 2, 4))
+            if held and state is not None:
+                continue
+            through = surfaces[0] is not None and not on_surface(point.x + 0.5, point.y + 0.5, surfaces[0])
+            if through == state:
+                continue
+
+            def apply_through(through=through):
+                flags = user.GetWindowLongPtrW(hwnd, -20)
+                user.SetWindowLongPtrW(hwnd, -20, (flags | 0x20 | 0x80000) if through else (flags & ~0x20))
+
+            # Style changes send window messages synchronously. Serialize them
+            # on the UI thread instead of holding a worker lock across SendMessage.
+            window.native.Invoke(Action(apply_through))
+            state = through
+
+    def native():
+        import ctypes
+        from ctypes import wintypes
+        from System import Action
+        from System.Drawing import Color, Icon
+
         window.events.shown.wait()
         window.events.loaded.wait()
         if stopped.is_set():
             return
-        from System import Action
-        from System.Drawing import Icon
-        from tray_menu import Tray
-        import ctypes
+        # Let DWM composite the WebView alpha channel instead of cutting every
+        # rounded edge with a binary GDI region.
+        apply_background = [lambda mode: None]
 
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
+        def enable_composition():
+            # Never fade the HWND: background alpha belongs exclusively to CSS.
+            window.native.Opacity = 1.0
+            window.native.Icon = Icon(str(ROOT / 'app/assets/echocue.ico'))
+            window.native.webview.DefaultBackgroundColor = Color.FromArgb(0, 0, 0, 0)
 
-        def initialize():
+            class Margins(ctypes.Structure):
+                _fields_ = [(n, ctypes.c_int) for n in ('left', 'right', 'top', 'bottom')]
+
+            class Blur(ctypes.Structure):
+                _fields_ = [
+                    ('flags', wintypes.DWORD),
+                    ('enable', wintypes.BOOL),
+                    ('region', wintypes.HANDLE),
+                    ('transition', wintypes.BOOL),
+                ]
+
+            class Accent(ctypes.Structure):
+                _fields_ = [
+                    ('state', ctypes.c_int),
+                    ('flags', ctypes.c_int),
+                    ('color', wintypes.DWORD),
+                    ('animation', ctypes.c_int),
+                ]
+
+            class Composition(ctypes.Structure):
+                _fields_ = [('attribute', ctypes.c_int), ('data', ctypes.c_void_p), ('size', ctypes.c_size_t)]
+
+            dwm = ctypes.WinDLL('dwmapi')
+            dwm.DwmExtendFrameIntoClientArea.argtypes = [wintypes.HWND, ctypes.POINTER(Margins)]
+            dwm.DwmEnableBlurBehindWindow.argtypes = [wintypes.HWND, ctypes.POINTER(Blur)]
+            hwnd = window.native.Handle.ToInt64()
+            margins = Margins(-1, -1, -1, -1)
+            blur = Blur(1, True, None, False)
+            if (
+                dwm.DwmExtendFrameIntoClientArea(hwnd, ctypes.byref(margins)) == 0
+                and dwm.DwmEnableBlurBehindWindow(hwnd, ctypes.byref(blur)) == 0
+            ):
+                window.native.BackColor = Color.Black
+                reset = ctypes.WinDLL('user32')
+
+                # Accent blur affects the entire HWND, even outside its GDI region.
+                # Keep it disabled; material choices are confined to CSS surfaces.
+                def set_background(mode):
+                    # Transparent-gradient accent also paints the full HWND on
+                    # Windows 11. Disable every native accent, including state 2.
+                    accent = Accent(0, 0, 0, 0)
+                    composition = Composition(
+                        19, ctypes.cast(ctypes.pointer(accent), ctypes.c_void_p), ctypes.sizeof(accent)
+                    )
+                    try:
+                        reset.SetWindowCompositionAttribute.argtypes = [wintypes.HWND, ctypes.POINTER(Composition)]
+                        reset.SetWindowCompositionAttribute.restype = wintypes.BOOL
+                        if not reset.SetWindowCompositionAttribute(hwnd, ctypes.byref(composition)):
+                            raise OSError('Windows rejected desktop blur')
+                        # Accent reset can reset DWM's alpha-composition state.
+                        # Restore it after the reset, using an explicit empty blur
+                        # region so no desktop blur covers the rectangular host.
+                        gdi = ctypes.WinDLL('gdi32')
+                        gdi.CreateRectRgn.argtypes = [ctypes.c_int] * 4
+                        gdi.CreateRectRgn.restype = wintypes.HANDLE
+                        gdi.DeleteObject.argtypes = [wintypes.HANDLE]
+                        region = gdi.CreateRectRgn(0, 0, -1, -1)
+                        try:
+                            alpha = Blur(3, True, region, False)
+                            dwm.DwmExtendFrameIntoClientArea(hwnd, ctypes.byref(margins))
+                            dwm.DwmEnableBlurBehindWindow(hwnd, ctypes.byref(alpha))
+                        finally:
+                            gdi.DeleteObject(region)
+                    except (AttributeError, OSError):
+                        fetch('/command', b'{"action":"visual_warning"}')
+
+                apply_background[0] = set_background
+
+        window.native.Invoke(Action(enable_composition))
+
+        # Build/load outside the UI thread. The compositor itself has UI affinity.
+        backdrop_type = None
+        backdrop_failed = [False]
+        try:
+            from desktop_backdrop import load_backdrop_type, backdrop_parameters
+
+            backdrop_type = load_backdrop_type()
+        except Exception as error:
+            print('Desktop backdrop unavailable:', error, flush=True)
+            backdrop_failed[0] = True
+            fetch('/command', b'{"action":"backdrop_error"}')
+        last_backdrop = [None]
+
+        def update_backdrop():
+            if backdrop_failed[0] or stopped.is_set():
+                return
+            try:
+                layout = surface_layout[0]
+                if not layout:
+                    return
+                scale = window.native.ClientSize.Width / layout['width']
+                amount, rectangles = backdrop_parameters(layout, scale)
+                signature = (amount, tuple(rectangles))
+                if signature == last_backdrop[0]:
+                    return
+                if amount > 0 and backdrop[0] is None:
+                    backdrop[0] = backdrop_type(window.native.Handle)
+                if backdrop[0] is not None:
+                    from System import Array, Single
+
+                    backdrop[0].Update(amount, Array[Single](rectangles))
+                last_backdrop[0] = signature
+            except Exception as error:
+                print('Desktop backdrop failed:', error, flush=True)
+                backdrop_failed[0] = True
+                if backdrop[0] is not None:
+                    try:
+                        backdrop[0].Dispose()
+                    except Exception:
+                        pass
+                    backdrop[0] = None
+                # Do not block a WebView callback on a controller request.
+                threading.Thread(target=lambda: fetch('/command', b'{"action":"backdrop_error"}'), daemon=True).start()
+
+        refresh_backdrop[0] = update_backdrop
+        window.native.Invoke(Action(update_backdrop))
+
+        def dispose_backdrop(*_):
+            if backdrop[0] is not None:
+                backdrop[0].Dispose()
+                backdrop[0] = None
+
+        window.native.FormClosed += dispose_backdrop
+
+        def on_form_closing(sender, args):
+            # Alt+F4 and the taskbar's Close follow the close setting; sign-out,
+            # shutdown and Task Manager still close at once.
+            if quitting[0] or str(args.CloseReason) != 'UserClosing':
+                return
+            args.Cancel = True
+            threading.Thread(target=request_close, daemon=True).start()
+
+        window.native.FormClosing += on_form_closing
+
+        def install_activation_guard():
             from window_activation import MouseActivationGuard
 
             activation_guard[0] = MouseActivationGuard(window.native.Handle.ToInt64())
             update_activation()
-            window.native.Icon = Icon(str(ROOT / 'app/assets/echocue.ico'))
-            tray[0] = Tray(ROOT / 'app/assets/echocue.ico', lambda: latest[0], pick, show_window)
 
-            def on_form_closing(sender, args):
-                # Alt+F4 and the taskbar's Close follow the close setting; sign-out,
-                # shutdown and Task Manager still close at once.
-                if quitting[0] or str(args.CloseReason) != 'UserClosing':
-                    return
-                args.Cancel = True
-                threading.Thread(target=request_close, daemon=True).start()
+        window.native.Invoke(Action(install_activation_guard))
 
-            window.native.FormClosing += on_form_closing
+        def make_tray():
+            from tray_menu import Tray
 
-        window.native.Invoke(Action(initialize))
+            tray[0] = Tray(ROOT / 'app/assets/echocue.ico', lambda: latest[0], tray_pick, show_window)
+
+        try:
+            window.native.Invoke(Action(make_tray))
+        except Exception:
+            pass  # the window still works without a tray icon
         # A second launch shows this window instead of starting another copy.
         threading.Thread(target=single_instance.watch, args=(APP_ID, stopped, show_window), daemon=True).start()
+        threading.Thread(target=click_through, args=(window.native.Handle.ToInt64(),), daemon=True).start()
+        previous = {}
         failures = 0
         feed_boot, feed_rev = '', -1
         while not stopped.is_set():
@@ -279,13 +542,19 @@ def host(url, token):
                         feed_rev = reply['rev']
                     if isinstance(reply.get('state'), dict):
                         latest[0] = reply['state']
-                state = latest[0]
-                if state.get('closing'):
+                values, closing = host_state({'state': latest[0]})
+                failures = 0
+                if closing:
                     quit_app()
                     return
-                set_topmost(window, state.get('native', {}).get('topmost'), update_activation)
-                failures = 0
-            except (OSError, ValueError) as exc:
+                if values != previous:
+                    if values.get('background') != previous.get('background'):
+                        window.native.Invoke(Action(lambda: apply_background[0](values.get('background', 'frosted'))))
+                        if surface_layout[0]:
+                            window.native.Invoke(Action(lambda: desktop_api.shape(surface_layout[0])))
+                    set_topmost(window, values.get('topmost', False), update_activation)
+                    previous = dict(values)
+            except Exception as exc:
                 failures += 1
                 print(f'[glass-host] state poll error ({failures}): {exc}', file=sys.stderr, flush=True)
                 if failures >= 20:
@@ -293,7 +562,7 @@ def host(url, token):
                     return
                 stopped.wait(0.25)
 
-    webview.start(sync, gui='edgechromium', private_mode=True)
+    webview.start(native, gui='edgechromium', private_mode=True)
 
 
 def main():

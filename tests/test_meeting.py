@@ -236,6 +236,8 @@ class MeetingIntegrationTests(unittest.TestCase):
             self.assertEqual(ask.call_count, 1)
 
     def test_restore_resets_paid_triggers_and_preserves_existing_labels(self):
+        from test_streaming import FakeRecognizer
+
         ui = self.ui
         ui.advanced['speaker_labels'].set('1')
         ui.auto_answers.offer(dict(sequence=1, body='How does hashing work?', ok=True), 'questions')
@@ -250,7 +252,11 @@ class MeetingIntegrationTests(unittest.TestCase):
                 ok=True,
             )
         }
-        with patch('meeting_audio.LocalSpeakers') as factory:
+        # Restoration policy does not depend on real ASR model startup time.
+        with (
+            patch('meeting_audio.LocalSpeakers') as factory,
+            patch('streaming_asr.load_recognizer', return_value=FakeRecognizer()),
+        ):
             ui.restore_payload(payload)
             ui.live.feed('电脑', b'\x00\x10' * 1200)
             target = ui.live.flush()

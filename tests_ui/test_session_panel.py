@@ -76,9 +76,5 @@ class SessionPanelPageTests(unittest.TestCase):
         self.page.wait_for_function("!document.querySelector('#session-panel').open")
 
 
-class LightSessionPanelPageTests(SessionPanelPageTests):
-    theme = 'workbench'
-
-
 if __name__ == '__main__':
     unittest.main()

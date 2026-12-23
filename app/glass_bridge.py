@@ -17,6 +17,12 @@ import updates
 from prompt_templates import builtin_prompts, templates_with_writing_rules
 from hotkey_settings import DEFAULTS as HOTKEY_DEFAULTS, taken_elsewhere
 
+
+class BridgeHTTPServer(ThreadingHTTPServer):
+    # Chromium opens scripts, styles and icons together during a cold load.
+    request_queue_size = 128
+
+
 ASSETS = Path(__file__).with_name('web')
 FONT_RANGE = (12, 40)
 COLOR = re.compile(r'#[0-9a-f]{6}')
@@ -285,12 +291,12 @@ class GlassBridge:
             '/settings_search.js': 'settings_search.js',
             '/session_panel.js': 'session_panel.js',
             '/style.css': 'style.css',
-            '/workbench.js': 'workbench.js',
+            '/listen_tools.js': 'listen_tools.js',
             '/settings_tools.js': 'settings_tools.js',
             **{'/icons/' + p.name: 'icons/' + p.name for p in (ASSETS / 'icons').glob('*.svg')},
         }
         self._usage_cache = (None, '')
-        self.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        self.server = BridgeHTTPServer(('127.0.0.1', 0), Handler)
         self.server.daemon_threads = True
         self.url = f'http://127.0.0.1:{self.server.server_port}'
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -561,6 +567,10 @@ class GlassBridge:
         action = data['action']
         if action == 'visual_warning':
             a.status.set('Desktop blur is unavailable on this Windows configuration; transparency remains enabled.')
+        elif action == 'backdrop_error':
+            a.status.set(
+                '原生桌面磨砂不可用；透明度及其他功能仍可使用。 / Native desktop blur unavailable; transparency and other features remain available.'
+            )
         elif action == 'settings':
             self.settings(data.get('values', {}))
         elif action == 'hotkeys':

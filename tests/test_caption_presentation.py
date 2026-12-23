@@ -5,7 +5,7 @@ import threading
 from types import SimpleNamespace
 
 from audio_answer import App
-from caption_translation import CaptionPresenter, display_transcript
+from caption_translation import CaptionPresenter
 from live_transcription import append_transcript
 
 
@@ -30,15 +30,6 @@ class CaptionPresentationTests(unittest.TestCase):
         self.assertIn('中文：所以你用这台服务器\n\nALL THE COMPONENTS.\n中文：所有组件', visible)
         self.assertEqual(original, '[16:13:33 电脑]\nSO YOU TAKE THIS SERVER. ALL THE COMPONENTS.')
 
-    def test_device_labels_removed_unless_they_tell_numbered_speakers_apart(self):
-        for device in ('电脑', '麦克风', 'System audio', 'Microphone'):
-            with self.subTest(device=device):
-                body = '\n电脑和麦克风 are in the transcript.'
-                self.assertEqual(display_transcript(f'[12:34:56 {device}]{body}'), f'[12:34:56]{body}')
-                for name in ('Speaker 2', '说话人2'):
-                    numbered = f'[12:34:56 {device} · {name}]{body}'
-                    self.assertEqual(display_transcript(numbered), numbered)
-
     def test_live_drafts_show_text_without_recognition_notice(self):
         original = '[12:34:56 麦克风]\nHello'
         app = SimpleNamespace(
@@ -49,10 +40,10 @@ class CaptionPresentationTests(unittest.TestCase):
             ),
         )
         App.render_live_transcript(app)
-        self.assertEqual(app.transcript_view, '[12:34:56]\nHello\n\nDraft one\n\nDraft two')
+        self.assertEqual(app.transcript_view, '[12:34:56 麦克风]\nHello\n\nDraft one\n\nDraft two')
         self.assertEqual(app.live_text, original)
 
-    def test_selected_record_also_hides_labels_without_changing_record(self):
+    def test_selected_record_keeps_its_source_label(self):
         original = '[12:34:56 System audio]\nHello'
         values = []
         app = SimpleNamespace(
@@ -62,7 +53,7 @@ class CaptionPresentationTests(unittest.TestCase):
             put_text=lambda text, **_: values.append(text),
         )
         App.select_transcript(app)
-        self.assertEqual(values, ['[12:34:56]\nHello'])
+        self.assertEqual(values, ['[12:34:56 System audio]\nHello'])
         self.assertEqual(app.transcript_records[0]['text'], original)
 
 

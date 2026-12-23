@@ -2,9 +2,8 @@
 //
 // A native <select> list, color picker, title tooltip, right-click menu or
 // autofill list belongs to the msedgewebview2 process. Windows only lets a
-// process hide its OWN windows from screen capture, so those popups would show
-// outside the app's visual styling. Drawing them as page
-// elements keeps them inside the main window, which is hidden.
+// process style its own windows. Drawing them as page elements keeps the
+// app's look and its window handling in one place.
 //
 // The <select> and <input type=color> elements stay in place, so their layout,
 // value and 'change'/'input' events are what app.js already expects.

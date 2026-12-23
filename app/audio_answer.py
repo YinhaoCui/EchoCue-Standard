@@ -582,14 +582,12 @@ class App(
         self._output_dirty = True
 
     def render_live_transcript(self):
-        from caption_translation import display_transcript
-
         self.captions.sync_previews(self.live_drafts)
         pending = '\n\n'.join(
             self.captions.body(value['text'], draft=True, source=source, generation=value.get('generation', 0))
             for source, value in self.live_drafts.items()
         )
-        visible = display_transcript(self.captions.transcript(self.live_text))
+        visible = self.captions.transcript(self.live_text)
         self.transcript_view = visible + ('\n\n' + pending if pending else '')
 
     def show_live_transcript(self):
@@ -600,10 +598,8 @@ class App(
         self.follow_live = False
         index = self.selected_transcript
         if 0 <= index < len(self.transcript_records):
-            from caption_translation import display_transcript
-
             self.put_text(
-                display_transcript(self.captions.transcript(self.transcript_records[index]['text'])),
+                self.captions.transcript(self.transcript_records[index]['text']),
                 replace=True,
                 target='transcript',
             )

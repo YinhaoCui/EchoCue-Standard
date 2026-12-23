@@ -32,11 +32,11 @@ class CliModels:
         return '尚未获取账号模型目录，请刷新或手动填写模型 ID。'
 
     def cli_row_note(self, provider, result=''):
-        """The one hint under the Settings model picker; the custom ID field is in Model options."""
+        """The one hint under the Settings model picker; the custom ID field is just below it."""
         if provider in self.cli_catalogs or provider in CLI_PRESETS:
             parts = [self.cli_catalog_note(provider), result]
         else:
-            parts = [result or '尚未获取账号模型目录。可刷新模型，或在“模型高级选项”中填写模型 ID。']
+            parts = [result or '尚未获取账号模型目录。可刷新模型，或直接填写模型 ID。']
         return ' '.join(part for part in [*parts, providers.get(provider).model_note] if part)
 
     def show_cli_model(self, provider):

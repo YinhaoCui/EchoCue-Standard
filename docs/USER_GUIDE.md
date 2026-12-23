@@ -12,18 +12,14 @@ Click **Prepare** to enter the listening workspace. With preparation enabled, re
 
 ## Workspaces
 
-Choose **Interface style** in Settings → Interface settings, or **Layout → Interface style** in Listen. **Light** and **Dark** share one layout: the transcript on the left as a cue sheet (time in the margin, the newest line at full strength), the answer on the right, and one filled button for the main action. Red appears only while transcription is running. **Classic floating panels** keeps the original separate, resizable panels.
-
-Settings now use a single column with separate navigation for models, audio, meeting assistance, context, preferences and usage. Model IDs, reasoning and the LM Studio address are under **Model options**. Request limits, prediction, preparation, session reuse and answer mode remain available under **Preferences → Generation options**.
-
-Type in the search box above the section list to find a setting by its English or Chinese name, its options or its description; press Esc or pick a section to leave the results. Settings groups model, audio, context and preferences controls in one page. Prepare enters the listening page without clearing the session. Drag an empty area of the top capsule to move the window. Use Settings to return to configuration. The old main-interface entry has been removed; some tools still use native dialogs.
+Type in the search box above the section list to find a setting by its English or Chinese name, its options or its description; press Esc or pick a section to leave the results. Settings groups model, audio, context and preferences controls in one page. Prepare enters the listening page without clearing the session. Drag an empty area of the top capsule to move the window. Use Settings to return to configuration. Every tool opens inside the main window; only choosing files to import uses the Windows file dialog.
 
 
-Background choices in Preferences are translucent color, frosted surface and opaque. On Listen, frosted follows the Transparency slider, translucent shows more of the desktop at the same setting, and opaque ignores the slider until you move it, which switches back to frosted. Frosted surface is a tinted material, not desktop blur.
+Background choices in Preferences are translucent color, frosted surface and opaque. On Listen, frosted follows the Transparency slider, translucent shows more of the desktop at the same setting, and opaque ignores the slider until you move it, which switches back to frosted. Frosted surface is a tint. **Background blur**, in Preferences and the Layout menu, blurs the desktop behind the panels; 0 turns it off.
 
-Resize the window from any outer edge or corner; there is no visible corner badge. In Classic Glass, drag a panel's left or right edge to change its width. In wide Midnight Studio, the transcript's right edge and the answer's left edge move the shared divider; their outer edges resize the window. Old independent panel widths do not create gaps in the two-column layout. Keyboard focus highlights the divider and supports arrow-key adjustments; double-click resets it. Horizontal bars in the stacked layout adjust panel heights.
+Resize the window from any outer edge or corner. Drag a panel's left or right grip to change its width, and the horizontal bars to change panel heights; arrow keys work on a focused bar and double-click resets it.
 
-Listening transparency also applies to title-bar, sidebar, button, input, menu and drawer backgrounds. Text and icons stay opaque. Settings remain readable independently of the listening transparency value.
+The buttons at the bottom of the Settings sidebar open **Shortcuts**, **Model speed test** and **Check APIs** in place. With two or more answers, tabs above the text show one answer or all of them.
 
 ## Live transcription
 

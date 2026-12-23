@@ -10,7 +10,7 @@ import os
 import threading
 import time
 import unittest
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
 try:
@@ -84,14 +84,13 @@ def fixture_state():
 
 
 class FakeBridge:
-    def __init__(self, theme='classic'):
-        from glass_bridge import layout_value, listen_presets
+    def __init__(self):
+        from glass_bridge import BridgeHTTPServer, layout_value, listen_presets
         from settings_state import LAYOUT_KEYS
         from glass_bridge import state_query
         from state_feed import StateFeed
 
         self.state, self.commands, self.lock = fixture_state(), [], threading.Lock()
-        self.state['options']['ui_theme'] = theme
         self.panels, self.panel_answers = {}, {}
         self.feed = StateFeed()
         self.publish()
@@ -129,8 +128,8 @@ class FakeBridge:
                     '/session_panel.js': 'session_panel.js',
                     '/style.css': 'style.css',
                 }.get(self.path)
-                if self.path == '/workbench.js':
-                    name = 'workbench.js'
+                if self.path == '/listen_tools.js':
+                    name = 'listen_tools.js'
                 if self.path == '/settings_tools.js':
                     name = 'settings_tools.js'
                 if self.path.startswith('/icons/'):
@@ -221,7 +220,7 @@ class FakeBridge:
                     bridge.publish()
                 self.reply(202, b'{"queued":true}')
 
-        self.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        self.server = BridgeHTTPServer(('127.0.0.1', 0), Handler)
         self.url = 'http://127.0.0.1:%d/#%s' % (self.server.server_port, TOKEN)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
@@ -245,61 +244,6 @@ class FakeBridge:
 
 @unittest.skipIf(sync_playwright is None, 'playwright is not installed (pip install -r requirements-dev.txt)')
 class ListenPageTests(unittest.TestCase):
-    def test_listening_avoids_activation_but_text_editors_allow_keyboard_focus(self):
-        self.page.evaluate("""() => {
-            window.pywebview = {api: {shape: layout => {
-                window.__activationLayout = layout; return Promise.resolve(true);
-            }}};
-            lastShape = ''; scheduleShape();
-        }""")
-        self.page.wait_for_function('window.__activationLayout?.mouse_only === true')
-        self.page.click('#context-toggle')
-        self.page.wait_for_function('window.__activationLayout?.mouse_only === true')
-        self.page.fill('#context-instructions', 'Keyboard input still works')
-        self.page.wait_for_function('window.__activationLayout?.mouse_only === false')
-        self.assertEqual(self.page.input_value('#context-instructions'), 'Keyboard input still works')
-        self.page.click('#context-toggle')
-        self.page.wait_for_function('window.__activationLayout?.mouse_only === true')
-        self.page.locator('button[data-view=settings]:visible').first.click()
-        self.page.wait_for_function('window.__activationLayout?.mouse_only === false')
-
-    def test_toolbar_menus_keep_no_activation_until_a_text_field_is_focused(self):
-        self.page.evaluate("""() => {
-            window.pywebview={api:{shape:layout=>{window.__activationLayout=layout;return Promise.resolve(true)}}};
-            lastShape=''; scheduleShape();
-        }""")
-        for button, menu in (
-            ('#layout-button', '#layout-menu'),
-            ('#more', '#more-menu'),
-            ('#layout-button', '#layout-menu'),
-        ):
-            self.page.click(button)
-            self.assertTrue(self.page.is_visible(menu))
-            self.page.wait_for_function('window.__activationLayout?.mouse_only === true')
-        self.assertFalse(self.page.evaluate('window.__activationLayout.keyboard_editing'))
-        self.page.fill('#preset-name', 'My layout')
-        self.page.wait_for_function('window.__activationLayout?.mouse_only === false')
-        self.assertTrue(self.page.evaluate('window.__activationLayout.keyboard_editing'))
-        self.page.click('#more')
-        self.page.wait_for_function('window.__activationLayout?.mouse_only === true')
-
-    def test_catalog_refresh_keeps_unlisted_selection_without_claiming_availability(self):
-        with self.bridge.lock:
-            self.bridge.state.update(
-                model='saved-custom', models=['new-chat'], model_status='Catalog source: last successful refresh.'
-            )
-            self.bridge.publish()
-        self.page.wait_for_function("document.querySelector('#model-picker').value === 'saved-custom'")
-        options = self.page.locator('#model-picker option')
-        self.assertEqual(options.evaluate_all('(items)=>items.map(x=>x.value)'), ['', 'new-chat', 'saved-custom'])
-        self.assertIn('selected, not listed', options.last.text_content())
-        self.assertEqual(self.page.input_value('#model'), 'saved-custom')
-        with self.bridge.lock:
-            self.bridge.state['models'] = []
-            self.bridge.publish()
-        self.page.wait_for_function("document.querySelector('#model-picker').options.length === 2")
-        self.assertEqual(self.page.input_value('#model-picker'), 'saved-custom')
-
     def test_prompt_templates_save_load_apply_and_delete(self):
         self.page.click('#context-toggle')
         self.page.fill('#context-instructions', 'Be a concise tutor')
@@ -349,41 +293,6 @@ class ListenPageTests(unittest.TestCase):
         self.assertNotIn(
             'private draft fixture', self.page.evaluate('JSON.stringify(localStorage)+JSON.stringify(sessionStorage)')
         )
-
-    def test_text_question_sends_answer_without_transcription(self):
-        self.assertFalse(self.bridge.state['listening'])
-        self.page.click('#text-answer-toggle')
-        self.assertTrue(self.page.is_visible('#text-answer-input'))
-        self.assertTrue(self.page.locator('.transcript-panel #text-answer-form').is_visible())
-        box = self.page.locator('#text-answer-input').bounding_box()
-        self.page.mouse.move(box['x'] + box['width'] - 3, box['y'] + box['height'] - 3)
-        self.page.mouse.down()
-        self.page.mouse.move(box['x'] + box['width'] - 73, box['y'] + box['height'] + 37, steps=5)
-        self.page.mouse.up()
-        resized = self.page.locator('#text-answer-input').bounding_box()
-        self.assertGreater(resized['height'], box['height'] + 20)
-        self.assertLess(resized['width'], box['width'] - 40)
-        self.page.fill('#text-answer-input', '  How should I start?  ')
-        self.page.click('#text-answer-form [type=submit]')
-        self.page.wait_for_function("document.querySelector('#text-answer-form').hidden")
-        with self.bridge.lock:
-            sent = [c for c in self.bridge.commands if c.get('action') == 'text_answer']
-        self.assertEqual(sent, [{'action': 'text_answer', 'text': 'How should I start?'}])
-        self.assertEqual(self.page.input_value('#text-answer-input'), '')
-
-    def test_translate_now_only_appears_for_bilingual_captions(self):
-        self.assertTrue(self.page.is_hidden('#translate-now'))
-        with self.bridge.lock:
-            self.bridge.state['caption'] = '中英双语'
-            self.bridge.publish()
-        self.page.wait_for_function("!document.querySelector('#translate-now').hidden")
-        with self.page.expect_response(
-            lambda response: response.url.endswith('/command')
-            and response.request.post_data_json.get('action') == 'translate_now'
-        ):
-            self.page.click('#translate-now')
-        with self.bridge.lock:
-            self.assertIn({'action': 'translate_now'}, self.bridge.commands)
 
     def test_context_editor_applies_without_losing_draft_on_refresh(self):
         self.page.click('#context-toggle')
@@ -438,9 +347,7 @@ class ListenPageTests(unittest.TestCase):
     def setUpClass(cls):
         cls.playwright = sync_playwright().start()
         channel = os.environ.get('ECHOCUE_UI_BROWSER', 'msedge')
-        cls.browser = cls.playwright.chromium.launch(
-            channel=channel or None, headless=True, ignore_default_args=['--hide-scrollbars']
-        )
+        cls.browser = cls.playwright.chromium.launch(channel=channel or None, headless=True)
 
     def meeting_ack(self, action):
         for _ in range(60):
@@ -456,6 +363,7 @@ class ListenPageTests(unittest.TestCase):
 
     def test_meeting_settings_and_audio_controls_lock_while_listening(self):
         self.page.click('.listen-toolbar [data-view="settings"]')
+        self.page.click('[data-section="meeting-settings"]')
         self.page.select_option('#auto_answers', 'questions')
         self.wait_option('auto_answers', 'questions')
         self.page.select_option('#speaker_labels', '1')
@@ -514,19 +422,19 @@ class ListenPageTests(unittest.TestCase):
         )
         self.page.screenshot(path=str(WEB.parent.parent / 'work/meeting-ui-listen.png'))
         self.page.click('.listen-toolbar [data-view="settings"]')
-        self.page.locator('#meeting-settings').scroll_into_view_if_needed()
+        self.page.click('[data-section="meeting-settings"]')
         self.page.screenshot(path=str(WEB.parent.parent / 'work/meeting-ui-settings.png'))
 
     def test_text_that_arrives_during_settings_is_followed_on_return(self):
         at_bottom = (
-            '(id) => { const e=document.getElementById(id); return e.scrollHeight-e.scrollTop-e.clientHeight<60 }'
+            "(id) => { const e=document.getElementById(id); return e.scrollHeight-e.scrollTop-e.clientHeight<60 }"
         )
         self.assertTrue(self.page.evaluate(at_bottom, 'transcript'))
         self.page.click('.listen-toolbar [data-view="settings"]')
         with self.bridge.lock:
             self.bridge.state['transcript'] += 'Spoken while away. ' * 200
             self.bridge.publish()
-        self.page.wait_for_function("current.transcript.includes('Spoken while away')")
+        self.page.wait_for_function("document.getElementById('transcript').textContent.includes('Spoken while away')")
         self.page.click('button.nav[data-view="listen"]')
         self.assertTrue(self.page.evaluate(at_bottom, 'transcript'))
         # A reader who scrolled up on purpose stays where they were.
@@ -535,20 +443,13 @@ class ListenPageTests(unittest.TestCase):
         self.page.click('button.nav[data-view="listen"]')
         self.assertEqual(self.page.evaluate("document.getElementById('transcript').scrollTop"), 0)
 
-    def test_context_panel_and_menus_are_solid(self):
-        self.page.click('#context-toggle')
-        self.page.click('#layout-button')
-        for selector in ('#context-drawer', '#layout-menu'):
-            color = self.page.evaluate('(s) => getComputedStyle(document.querySelector(s)).backgroundColor', selector)
-            self.assertTrue(color.startswith('rgb('), '%s is see-through: %s' % (selector, color))
-
     @classmethod
     def tearDownClass(cls):
         cls.browser.close()
         cls.playwright.stop()
 
     def setUp(self):
-        self.bridge = FakeBridge(getattr(self, 'theme', 'classic'))
+        self.bridge = FakeBridge()
         self.page = self.browser.new_page(viewport={'width': 1180, 'height': 760})
         self.errors = []
         self.page.on('pageerror', lambda error: self.errors.append(str(error)))
@@ -576,60 +477,6 @@ class ListenPageTests(unittest.TestCase):
         self.page.mouse.move(x + dx, y + dy, steps=8)
         self.page.mouse.up()
 
-    def test_reading_scrollbars_drag_and_keep_position_during_updates(self):
-        text = '\n\n'.join(f'Record {i}: English transcript / 中文翻译。' for i in range(90))
-        with self.bridge.lock:
-            self.bridge.state.update(transcript=text, output=text)
-            self.bridge.publish()
-        self.page.wait_for_function("current.transcript.includes('Record 89')")
-        for width in (1180, 760):
-            self.page.set_viewport_size({'width': width, 'height': 760})
-            for selector in ('#transcript', '#output'):
-                with self.subTest(width=width, pane=selector):
-                    pane = self.page.locator(selector)
-                    metrics = pane.evaluate('''el => {
-                        el.scrollTop=0;
-                        return {overflow:getComputedStyle(el).overflowY,
-                                gutter:el.offsetWidth-el.clientWidth,
-                                scrollable:el.scrollHeight>el.clientHeight};
-                    }''')
-                    self.assertEqual(metrics['overflow'], 'scroll')
-                    self.assertGreaterEqual(metrics['gutter'], 10)
-                    self.assertTrue(metrics['scrollable'])
-                    # Let the native thumb repaint after resetting scrollTop.
-                    pane.evaluate(
-                        'el => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))'
-                    )
-                    box = pane.bounding_box()
-                    self.page.mouse.move(
-                        box['x'] + box['width'] - metrics['gutter'] / 2, box['y'] + metrics['gutter'] + 8
-                    )
-                    self.page.mouse.down()
-                    self.page.mouse.move(
-                        box['x'] + box['width'] - metrics['gutter'] / 2, box['y'] + min(90, box['height'] - 20), steps=8
-                    )
-                    self.page.mouse.up()
-                    self.page.wait_for_function(
-                        '(selector) => document.querySelector(selector).scrollTop > 0', arg=selector
-                    )
-                    # Native scrollbar commits can arrive after the pointer-up response.
-                    pane.evaluate(
-                        'el => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))'
-                    )
-                    pane.evaluate('el => el.scrollTop=120')
-            with self.bridge.lock:
-                self.bridge.state.update(
-                    transcript=self.bridge.state['transcript'] + '\n\nIncoming transcript',
-                    output=self.bridge.state['output'] + '\n\nIncoming answer',
-                )
-                self.bridge.publish()
-            self.page.wait_for_function("current.output.endsWith('Incoming answer')")
-            for selector in ('#transcript', '#output'):
-                self.assertAlmostEqual(self.page.locator(selector).evaluate('el => el.scrollTop'), 120, delta=2)
-            self.page.screenshot(
-                path=str(WEB.parent.parent / f'work/reading-scrollbars-{getattr(self, "theme", "classic")}-{width}.png')
-            )
-
     def test_toolbar_stays_on_one_row(self):
         for width in (1500, 1180, 900, 760):
             with self.subTest(width=width):
@@ -656,35 +503,6 @@ class ListenPageTests(unittest.TestCase):
         self.assertFalse(overlaps)
         self.assertLess(self.page.evaluate('layout[2]'), 1180)  # it did get narrower
 
-    def test_close_asks_tray_or_quit_and_can_remember(self):
-        dialog = self.page.locator('#close-dialog')
-        close = self.page.locator('[data-native="close"]:visible').first
-        close.click()
-        self.assertTrue(dialog.is_visible())
-        self.assertEqual(self.page.evaluate('document.activeElement.value'), 'tray')
-        self.page.keyboard.press('Escape')
-        self.assertFalse(dialog.is_visible())
-        # Quit once, without remembering.
-        close.click()
-        self.page.click('#close-dialog button[value="quit"]')
-        deadline = time.monotonic() + 10
-        while time.monotonic() < deadline:
-            with self.bridge.lock:
-                if any(c.get('action') == 'close' for c in self.bridge.commands):
-                    break
-            time.sleep(0.05)
-        else:
-            self.fail('quit did not close the app')
-        self.assertFalse(any('close_action' in values for values in self.bridge.settings_sent()))
-        # Remember the tray: saved, and the next close goes straight there.
-        close.click()
-        self.page.check('#close-remember')
-        self.page.click('#close-dialog button[value="tray"]')
-        self.page.wait_for_function("current.native.close_action === 'tray'")
-        close.click()
-        self.assertFalse(dialog.is_visible())
-        self.assertEqual(self.page.input_value('#close_action'), 'tray')
-
     def test_menus_open_one_at_a_time_and_close(self):
         layout, more = self.page.locator('#layout-menu'), self.page.locator('#more-menu')
         self.page.click('#layout-button')
@@ -700,78 +518,13 @@ class ListenPageTests(unittest.TestCase):
         self.assertFalse(layout.is_visible())
 
     def test_drag_bars_change_heights_and_widths(self):
-        if self.page.evaluate('midnightColumns()'):
-            before = self.page.locator('.transcript-panel').bounding_box()['width']
-            self.drag('.splitter[data-split="transcript"]', 60, 0)
-            self.assertGreater(self.page.locator('.transcript-panel').bounding_box()['width'], before + 45)
-            self.page.wait_for_function('midnightSplit > 40')
-        else:
-            before = self.page.locator('.transcript-panel').bounding_box()['height']
-            self.drag('.splitter[data-split="transcript"]', 0, 60)
-            self.assertAlmostEqual(
-                self.page.locator('.transcript-panel').bounding_box()['height'], before + 60, delta=3
-            )
+        before = self.page.locator('.transcript-panel').bounding_box()['height']
+        self.drag('.splitter[data-split="transcript"]', 0, 60)
+        self.assertAlmostEqual(self.page.locator('.transcript-panel').bounding_box()['height'], before + 60, delta=3)
         width = self.page.locator('.answer-panel').bounding_box()['width']
-        if self.page.evaluate('midnightColumns()'):
-            self.drag('.side-grip[data-panel="2"][data-edge="left"]', 60, 0)
-            self.assertAlmostEqual(self.page.locator('.answer-panel').bounding_box()['width'], width - 60, delta=4)
-            self.wait_option('midnight_split', self.page.evaluate('String(Math.round(midnightSplit))'))
-        else:
-            self.drag('.side-grip[data-panel="2"][data-edge="right"]', -100, 0)
-            self.assertAlmostEqual(self.page.locator('.answer-panel').bounding_box()['width'], width - 200, delta=4)
-            self.wait_option('listen_layout', self.page.evaluate('layout.join(",")'))
-
-    def test_panel_width_targets_follow_edges_without_vertical_bars(self):
-        for width in (1180, 760):
-            self.page.set_viewport_size(dict(width=width, height=760))
-            self.page.wait_for_timeout(100)
-            edges = self.page.evaluate("""() => [...document.querySelectorAll('.side-grip')].map(grip => {
-                const panel = panels[Number(grip.dataset.panel)].getBoundingClientRect();
-                const target = grip.getBoundingClientRect();
-                return {panelLeft: panel.left, panelRight: panel.right,
-                    targetLeft: target.left, targetRight: target.right, edge: grip.dataset.edge,
-                    decoration: getComputedStyle(grip, '::after').content};
-            })""")
-            for edge in edges:
-                if edge['edge'] == 'left':
-                    self.assertAlmostEqual(edge['targetLeft'], edge['panelLeft'], delta=0.5)
-                else:
-                    self.assertAlmostEqual(edge['targetRight'], edge['panelRight'], delta=0.5)
-                self.assertIn(edge['decoration'], ('none', 'normal'))
-        before = self.page.locator('.transcript-panel').bounding_box()['width']
-        self.drag('.side-grip[data-panel="1"][data-edge="right"]', -40, 0)
-        self.assertAlmostEqual(self.page.locator('.transcript-panel').bounding_box()['width'], before - 80, delta=3)
+        self.drag('.side-grip[data-panel="2"][data-edge="right"]', -100, 0)
+        self.assertAlmostEqual(self.page.locator('.answer-panel').bounding_box()['width'], width - 200, delta=4)
         self.wait_option('listen_layout', self.page.evaluate('layout.join(",")'))
-        edge = self.page.locator('.side-grip[data-panel="1"][data-edge="right"]')
-        edge.focus()
-        self.page.keyboard.press('ArrowRight')
-        self.assertAlmostEqual(self.page.locator('.transcript-panel').bounding_box()['width'], before - 70, delta=3)
-        edge.dblclick()
-        self.assertAlmostEqual(self.page.locator('.transcript-panel').bounding_box()['width'], before, delta=3)
-
-    def test_window_corner_is_unpainted_but_still_resizes(self):
-        self.page.evaluate("""() => {
-            window.__sizes = [];
-            window.pywebview = {api: {resize: (w, h) => {
-                window.__sizes.push([w, h]); return Promise.resolve(true);
-            }}};
-        }""")
-        self.page.locator('#resize-grip').hover()
-        corner = self.page.evaluate("""() => {
-            const el = document.querySelector('#resize-grip'), r = el.getBoundingClientRect(), s = getComputedStyle(el);
-            return {background: s.backgroundColor, image: s.backgroundImage,
-                right: r.right, bottom: r.bottom, width: windowFrame().right, height: windowFrame().bottom,
-                initial: [outerWidth, outerHeight]};
-        }""")
-        self.assertLessEqual(float(corner['background'].rsplit(',', 1)[1].rstrip(' )')), 0.01)
-        self.assertEqual(corner['image'], 'none')
-        self.assertEqual(corner['right'], corner['width'])
-        self.assertEqual(corner['bottom'], corner['height'])
-        self.drag('#resize-grip', -60, -40)
-        self.page.wait_for_function('window.__sizes.length > 0')
-        self.assertEqual(
-            self.page.evaluate('window.__sizes.at(-1)'), [corner['initial'][0] - 60, corner['initial'][1] - 40]
-        )
 
     def test_font_buttons(self):
         self.page.click('[data-font="answer_font_size"][data-step="1"]')
@@ -780,21 +533,21 @@ class ListenPageTests(unittest.TestCase):
 
     def test_save_apply_and_delete_preset(self):
         self.page.click('[data-font="transcript_font_size"][data-step="1"]')
-        self.wait_option('transcript_font_size', '19')
+        self.wait_option('transcript_font_size', '22')
         self.page.click('#layout-button')
         self.page.fill('#preset-name', 'Meeting')
         self.page.click('#preset-save')
         self.page.wait_for_selector('.preset-apply[data-preset="Meeting"]')
         saved = json.loads(self.bridge.option('listen_presets'))
         self.assertEqual(saved[0]['name'], 'Meeting')
-        self.assertEqual(saved[0]['values']['transcript_font_size'], '19')
+        self.assertEqual(saved[0]['values']['transcript_font_size'], '22')
         # A built-in preset changes the look; the saved one brings it back.
         self.page.click('.preset-apply[data-preset="Compact"]')
         self.wait_option('transcript_font_size', '16')
         self.assertEqual(self.bridge.option('listen_layout'), '56,140,0,0,0')
         self.page.click('#layout-button')
         self.page.click('.preset-apply[data-preset="Meeting"]')
-        self.wait_option('transcript_font_size', '19')
+        self.wait_option('transcript_font_size', '22')
         self.assertEqual(self.bridge.option('listen_layout'), '')
         self.page.click('#layout-button')
         self.page.click('.preset-row:has([data-preset="Meeting"]) .preset-delete')
@@ -918,10 +671,7 @@ class ListenPageTests(unittest.TestCase):
         self.page.wait_for_function('window.__shape && window.__shape.rects.length > 0')
         rects = [r[:4] for r in self.page.evaluate('window.__shape.rects')]
         # Drag bars report their whole bar, so a thin handle is still easy to grab.
-        selectors = ['.listen-toolbar', '#listen>.splitter', '.side-grip', '.window-resize-edge']
-        if self.page.evaluate('darkWorkspace()'):
-            selectors += ['.capsule', '.workspace-rail']
-        for selector in selectors:
+        for selector in ('.listen-toolbar', '#listen>.splitter', '.side-grip', '.resize-grip'):
             boxes = self.page.evaluate(
                 "s => [...document.querySelectorAll(s)].filter(e => e.getClientRects().length)"
                 ".map(e => e.getBoundingClientRect()).map(r => [r.x, r.y, r.width, r.height])",
@@ -941,10 +691,10 @@ class ListenPageTests(unittest.TestCase):
     def test_background_modes_change_the_listen_panels(self):
         page, seen = self.page, {}
         for mode in ('frosted', 'translucent', 'opaque'):
-            page.evaluate("view('settings')")
-            page.click('aside [data-section="preferences"]')
+            page.click('.listen-toolbar [data-view="settings"]')
+            page.click('[data-section="preferences"]')
             page.select_option('#background_mode', mode)
-            page.evaluate("view('listen')")
+            page.click('.capsule [data-view="listen"]')
             seen[mode] = self.panel_paint()
         self.assertEqual(len(set(seen.values())), 3, seen)
         # Opaque hides the slider's effect, so moving the slider leaves that mode.
@@ -958,13 +708,9 @@ class ListenPageTests(unittest.TestCase):
 
     def test_look_choices_apply_at_once_and_survive_a_busy_controller(self):
         page, publish = self.page, self.bridge.publish
-        with self.bridge.lock:
-            self.bridge.state['options']['listen_theme_colors'] = '0'
-        publish()
-        page.wait_for_function("current.options.listen_theme_colors === '0'")
         self.bridge.publish = lambda: None  # the controller has not caught up yet
-        page.evaluate("view('settings')")
-        page.click('aside [data-section="preferences"]')
+        page.click('.listen-toolbar [data-view="settings"]')
+        page.click('[data-section="preferences"]')
         page.select_option('#background_mode', 'opaque')
         page.evaluate(
             "const c=$('listen_panel_color');c.value='#7e57c2';c.dispatchEvent(new Event('input'));c.dispatchEvent(new Event('change'))"
@@ -981,7 +727,7 @@ class ListenPageTests(unittest.TestCase):
             publish()
         page.wait_for_function("document.querySelector('#status').textContent==='Still working'")
         self.assertEqual(page.evaluate('document.body.dataset.background'), 'opaque')
-        page.evaluate("view('listen')")
+        page.click('.capsule [data-view="listen"]')
         self.assertEqual(self.panel_paint(), 'rgb(126, 87, 194)')
         with self.bridge.lock:
             self.bridge.state['options'].update(fresh)
@@ -995,9 +741,9 @@ class ListenPageTests(unittest.TestCase):
 
     def test_settings_search_filters_rows_and_restores_the_section(self):
         page = self.page
-        page.evaluate("view('settings')")
-        page.click('aside [data-section="audio"]')
-        heading, before = page.text_content('.intro h1'), self.visible_settings()
+        page.click('.listen-toolbar [data-view="settings"]')
+        page.click('[data-section="audio"]')
+        before = self.visible_settings()
         page.fill('#settings-search', 'speaker label')
         self.assertIn('speaker_labels', self.visible_settings())
         self.assertNotIn('auto_recap', self.visible_settings())
@@ -1008,30 +754,147 @@ class ListenPageTests(unittest.TestCase):
         self.wait_option('speaker_labels', '1')
         page.fill('#settings-search', 'deepseek')  # an option inside a list
         self.assertIn('provider', self.visible_settings())
-        page.fill('#settings-search', '测速')  # a group title
-        self.assertIn('speed-start', self.visible_settings())
-        self.assertNotIn('quota-refresh', self.visible_settings())
         page.fill('#settings-search', 'no such setting')
         self.assertEqual(self.visible_settings(), [])
         self.assertTrue(page.is_visible('#search-empty'))
         page.press('#settings-search', 'Escape')
         self.assertEqual(page.input_value('#settings-search'), '')
         self.assertEqual(self.visible_settings(), before)
-        self.assertEqual(page.text_content('.intro h1'), heading)
 
-    def test_settings_search_keeps_apply_buttons_and_leaves_on_navigation(self):
+    def test_settings_search_opens_groups_and_reaches_sidebar_tools(self):
         page = self.page
-        page.evaluate("view('settings')")
+        page.click('.listen-toolbar [data-view="settings"]')
         page.fill('#settings-search', 'reference text')
         self.assertTrue(page.is_visible('#documents'))
-        self.assertTrue(page.is_visible('.context-settings-save button'))
-        page.fill('#settings-search', 'click-through' if page.query_selector('#hotkey-passthrough') else 'capture')
-        self.assertTrue(page.is_visible('#hotkeys-save'))
-        page.click('aside [data-section="models"]')
+        page.fill('#settings-search', '测速')
+        self.assertTrue(page.is_visible('#speed-start'))
+        self.assertFalse(page.is_visible('#quota-refresh'))
+        page.fill('#settings-search', '界面语言')
+        self.assertTrue(page.is_visible('#search-language'))
+        page.click('[data-section="context"]')
         self.assertEqual(page.input_value('#settings-search'), '')
-        self.assertTrue(page.is_visible('#provider'))
-        self.assertFalse(page.is_visible('#model'))  # Model options was closed before
-        self.assertEqual(page.evaluate("document.querySelectorAll('.search-miss').length"), 0)
+        self.assertTrue(page.is_visible('#question_mode'))
+        self.assertFalse(page.is_visible('#documents'))  # the notes group is closed again
+        self.assertFalse(page.is_visible('#models'))
+
+    def test_listening_avoids_activation_but_text_editors_allow_keyboard_focus(self):
+        self.page.evaluate("""() => {
+            window.pywebview = {api: {shape: layout => {
+                window.__activationLayout = layout; return Promise.resolve(true);
+            }}};
+            lastShape = ''; scheduleShape();
+        }""")
+        self.page.wait_for_function('window.__activationLayout?.mouse_only === true')
+        self.page.click('#context-toggle')
+        self.page.wait_for_function('window.__activationLayout?.mouse_only === true')
+        self.page.fill('#context-instructions', 'Keyboard input still works')
+        self.page.wait_for_function('window.__activationLayout?.mouse_only === false')
+        self.assertEqual(self.page.input_value('#context-instructions'), 'Keyboard input still works')
+        self.page.click('#context-toggle')
+        self.page.wait_for_function('window.__activationLayout?.mouse_only === true')
+        self.page.locator('button[data-view=settings]:visible').first.click()
+        self.page.wait_for_function('window.__activationLayout?.mouse_only === false')
+
+    def test_toolbar_menus_keep_no_activation_until_a_text_field_is_focused(self):
+        self.page.evaluate("""() => {
+            window.pywebview={api:{shape:layout=>{window.__activationLayout=layout;return Promise.resolve(true)}}};
+            lastShape=''; scheduleShape();
+        }""")
+        for button, menu in (
+            ('#layout-button', '#layout-menu'),
+            ('#more', '#more-menu'),
+            ('#layout-button', '#layout-menu'),
+        ):
+            self.page.click(button)
+            self.assertTrue(self.page.is_visible(menu))
+            self.page.wait_for_function('window.__activationLayout?.mouse_only === true')
+        self.assertFalse(self.page.evaluate('window.__activationLayout.keyboard_editing'))
+        self.page.fill('#preset-name', 'My layout')
+        self.page.wait_for_function('window.__activationLayout?.mouse_only === false')
+        self.assertTrue(self.page.evaluate('window.__activationLayout.keyboard_editing'))
+        self.page.click('#more')
+        self.page.wait_for_function('window.__activationLayout?.mouse_only === true')
+
+    def test_catalog_refresh_keeps_unlisted_selection_without_claiming_availability(self):
+        with self.bridge.lock:
+            self.bridge.state.update(
+                model='saved-custom', models=['new-chat'], model_status='Catalog source: last successful refresh.'
+            )
+            self.bridge.publish()
+        self.page.wait_for_function("document.querySelector('#model-picker').value === 'saved-custom'")
+        options = self.page.locator('#model-picker option')
+        self.assertEqual(options.evaluate_all('(items)=>items.map(x=>x.value)'), ['', 'new-chat', 'saved-custom'])
+        self.assertIn('selected, not listed', options.last.text_content())
+        self.assertEqual(self.page.input_value('#model'), 'saved-custom')
+        with self.bridge.lock:
+            self.bridge.state['models'] = []
+            self.bridge.publish()
+        self.page.wait_for_function("document.querySelector('#model-picker').options.length === 2")
+        self.assertEqual(self.page.input_value('#model-picker'), 'saved-custom')
+
+    def test_text_question_sends_answer_without_transcription(self):
+        self.assertFalse(self.bridge.state['listening'])
+        self.page.click('#text-answer-toggle')
+        self.assertTrue(self.page.is_visible('#text-answer-input'))
+        self.assertTrue(self.page.locator('.transcript-panel #text-answer-form').is_visible())
+        box = self.page.locator('#text-answer-input').bounding_box()
+        self.page.mouse.move(box['x'] + box['width'] - 3, box['y'] + box['height'] - 3)
+        self.page.mouse.down()
+        self.page.mouse.move(box['x'] + box['width'] - 73, box['y'] + box['height'] + 37, steps=5)
+        self.page.mouse.up()
+        resized = self.page.locator('#text-answer-input').bounding_box()
+        self.assertGreater(resized['height'], box['height'] + 20)
+        self.assertLess(resized['width'], box['width'] - 40)
+        self.page.fill('#text-answer-input', '  How should I start?  ')
+        self.page.click('#text-answer-form [type=submit]')
+        self.page.wait_for_function("document.querySelector('#text-answer-form').hidden")
+        with self.bridge.lock:
+            sent = [c for c in self.bridge.commands if c.get('action') == 'text_answer']
+        self.assertEqual(sent, [{'action': 'text_answer', 'text': 'How should I start?'}])
+        self.assertEqual(self.page.input_value('#text-answer-input'), '')
+
+    def test_translate_now_only_appears_for_bilingual_captions(self):
+        self.assertTrue(self.page.is_hidden('#translate-now'))
+        with self.bridge.lock:
+            self.bridge.state['caption'] = '中英双语'
+            self.bridge.publish()
+        self.page.wait_for_function("!document.querySelector('#translate-now').hidden")
+        with self.page.expect_response(
+            lambda response: response.url.endswith('/command')
+            and response.request.post_data_json.get('action') == 'translate_now'
+        ):
+            self.page.click('#translate-now')
+        with self.bridge.lock:
+            self.assertIn({'action': 'translate_now'}, self.bridge.commands)
+
+    def test_close_asks_tray_or_quit_and_can_remember(self):
+        dialog = self.page.locator('#close-dialog')
+        close = self.page.locator('[data-native="close"]:visible').first
+        close.click()
+        self.assertTrue(dialog.is_visible())
+        self.assertEqual(self.page.evaluate('document.activeElement.value'), 'tray')
+        self.page.keyboard.press('Escape')
+        self.assertFalse(dialog.is_visible())
+        # Quit once, without remembering.
+        close.click()
+        self.page.click('#close-dialog button[value="quit"]')
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            with self.bridge.lock:
+                if any(c.get('action') == 'close' for c in self.bridge.commands):
+                    break
+            time.sleep(0.05)
+        else:
+            self.fail('quit did not close the app')
+        self.assertFalse(any('close_action' in values for values in self.bridge.settings_sent()))
+        # Remember the tray: saved, and the next close goes straight there.
+        close.click()
+        self.page.check('#close-remember')
+        self.page.click('#close-dialog button[value="tray"]')
+        self.page.wait_for_function("current.native.close_action === 'tray'")
+        close.click()
+        self.assertFalse(dialog.is_visible())
+        self.assertEqual(self.page.input_value('#close_action'), 'tray')
 
     def test_level_meter_and_answer_shortcut(self):
         with self.bridge.lock:
@@ -1044,41 +907,6 @@ class ListenPageTests(unittest.TestCase):
             self.bridge.state['listening'] = False
             self.bridge.publish()
         self.page.wait_for_function("document.querySelector('#meter').dataset.level === '0'")
-
-    def test_style_switch_keeps_controls_drafts_and_running_jobs(self):
-        controls = '#provider,#model-picker,#key,#effort,#thinking_policy,#source,#device,#microphone,#asr_engine,#caption,#answer,#auto_answers,#auto_pace,#speaker_labels,#echo_suppression,#auto_recap,#question_mode,#warm_context,#speculate,#history,#deadline,#max_output,#lm_base,#instructions,#profile,#documents,[data-action],[data-window],[data-meeting],[data-refine]'
-        self.page.evaluate('selector => window.__originalControls = [...document.querySelectorAll(selector)]', controls)
-        self.page.click('#context-toggle')
-        self.page.fill('#context-instructions', 'Keep this unsaved draft across style changes')
-        self.page.click('#context-close')
-        with self.bridge.lock:
-            self.bridge.state['jobs'] = [dict(id=19, done=False)]
-            self.bridge.publish()
-        for theme in ('cosmic', 'workbench', 'classic'):
-            self.page.click('#layout-button')
-            self.page.select_option('#live-ui-theme', theme)
-            self.wait_option('ui_theme', theme)
-            self.page.wait_for_function(
-                'theme => document.body.dataset.theme === theme', arg='workbench' if theme == 'cosmic' else theme
-            )
-            self.assertTrue(self.page.evaluate('window.__originalControls.every(el => el.isConnected)'))
-            self.assertEqual(
-                self.page.input_value('#context-instructions'), 'Keep this unsaved draft across style changes'
-            )
-            self.assertEqual(self.bridge.state['instructions'], '')
-            self.assertEqual(self.bridge.state['jobs'], [dict(id=19, done=False)])
-            self.page.keyboard.press('Escape')
-        self.page.click('#active-jobs button')
-        # The click dispatches an asynchronous HTTP command; wait for receipt.
-        for _ in range(40):
-            if any(c.get('action') == 'cancel_job' and c.get('id') == 19 for c in self.bridge.commands):
-                break
-            self.page.wait_for_timeout(50)
-        self.assertTrue(any(c.get('action') == 'cancel_job' and c.get('id') == 19 for c in self.bridge.commands))
-        self.page.click('.listen-toolbar [data-view="settings"]')
-        self.assertEqual(self.page.input_value('#ui_theme'), 'classic')
-        self.page.select_option('#ui_theme', 'classic')
-        self.wait_option('ui_theme', 'classic')
 
     def test_builtin_scenarios_use_confirmed_editable_drafts(self):
         self.page.click('#context-toggle')
@@ -1104,7 +932,6 @@ class ListenPageTests(unittest.TestCase):
             self.bridge.state['options']['lm_base'] = endpoint
             self.bridge.publish()
         self.page.click('.listen-toolbar [data-view="settings"]')
-        self.page.locator('#models .settings-options summary').click()
         for provider in ('DeepSeek', 'LM Studio', 'Kiro（本机登录）', 'LM Studio'):
             with self.bridge.lock:
                 self.bridge.state.update(provider=provider, cli=provider.startswith('Kiro'))
@@ -1112,31 +939,6 @@ class ListenPageTests(unittest.TestCase):
             self.page.wait_for_function('provider => current.provider === provider', arg=provider)
             self.assertEqual(self.page.locator('#lm_base').is_visible(), provider == 'LM Studio')
             self.assertEqual(self.page.input_value('#lm_base'), endpoint)
-
-    def test_settings_single_column_keeps_advanced_controls_accessible(self):
-        self.page.click('.listen-toolbar [data-view="settings"]')
-        model = self.page.locator('#models').bounding_box()
-        audio = self.page.locator('#audio').bounding_box()
-        self.assertGreater(audio['y'], model['y'] + model['height'])
-        self.assertAlmostEqual(model['x'], audio['x'], delta=1)
-        self.page.locator('#models .settings-options summary').click()
-        for selector in ('#model', '#effort', '#thinking_policy'):
-            self.assertTrue(self.page.locator(selector).is_visible(), selector)
-        self.assertFalse(self.page.locator('#lm_base').is_visible())
-        self.page.locator('[data-section="preferences"]').click()
-        self.page.locator('#preferences .settings-options').last.locator('summary').click()
-        for selector in (
-            '#answer_mode',
-            '#deadline',
-            '#max_output',
-            '#warm_context',
-            '#speculate',
-            '#incremental_context',
-        ):
-            self.assertTrue(self.page.locator(selector).is_visible(), selector)
-        for width in (1180, 760):
-            self.page.set_viewport_size(dict(width=width, height=760))
-            self.assertTrue(self.page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
 
     def test_shortcuts_open_in_settings_and_validate_save_and_reset(self):
         self.page.click('#more')
@@ -1160,37 +962,25 @@ class ListenPageTests(unittest.TestCase):
         self.page.click('#hotkeys-save')
         self.page.wait_for_function("current.hotkeys.hotkey === 'Ctrl+Alt+Space'")
 
-    def test_transparency_reaches_controls_and_midnight_chrome_without_fading_text(self):
-        self.page.focus('#listen_transparency')
-        samples = []
-        for amount in (1, 99):
-            samples.append(
-                self.page.evaluate(
-                    """amount => {
-                const slider=document.querySelector('#listen_transparency');slider.value=amount;
-                slider.dispatchEvent(new Event('input',{bubbles:true}));
-                return ['#pause','#pin','#live-caption','.capsule','.workspace-rail'].map(selector=>{
-                    const el=document.querySelector(selector);if(!el.getClientRects().length)return null;
-                    const s=getComputedStyle(el),color=s.backgroundColor;
-                    return {selector,alpha:color.startsWith('rgba')?Number(color.slice(color.lastIndexOf(',')+1,-1)):1,
-                        opacity:s.opacity,text:s.color};
-                }).filter(Boolean);
-            }""",
-                    amount,
-                )
-            )
-        for before, after in zip(*samples):
-            with self.subTest(selector=before['selector']):
-                self.assertGreater(before['alpha'], after['alpha'] + 0.01)
-                self.assertEqual(after['opacity'], '1')
-                self.assertEqual(before['text'], after['text'])
+    def test_settings_search_keeps_apply_buttons_and_leaves_on_navigation(self):
+        page = self.page
+        page.evaluate("view('settings')")
+        page.fill('#settings-search', 'reference text')
+        self.assertTrue(page.is_visible('#documents'))
+        self.assertTrue(page.is_visible('.context-settings-save button'))
+        page.fill('#settings-search', 'click-through' if page.query_selector('#hotkey-passthrough') else 'capture')
+        self.assertTrue(page.is_visible('#hotkeys-save'))
+        page.click('aside [data-section="models"]')
+        self.assertEqual(page.input_value('#settings-search'), '')
+        self.assertTrue(page.is_visible('#provider'))
+        self.assertEqual(page.evaluate("document.querySelectorAll('.search-miss').length"), 0)
 
     def test_chinese_labels(self):
         with self.bridge.lock:
             self.bridge.state['language'] = 'zh'
         self.bridge.publish()
         self.page.wait_for_function("document.querySelector('#layout-button').textContent==='布局'")
-        self.assertEqual(self.page.text_content('#meeting-refinements summary'), '追问与改写')
+        self.assertEqual(self.page.text_content('#meeting-refinements summary'), '继续处理回答')
         self.assertEqual(self.page.text_content('#meeting-settings h2'), '会议辅助')
         self.page.click('#layout-button')
         self.assertEqual(self.page.text_content('#layout-reset'), '恢复默认布局')

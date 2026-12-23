@@ -97,7 +97,7 @@ Use **Long question** to collect speech through pauses and submit manually. For 
 
 ### 🪟 A floating desktop workspace
 
-- Switch between Light, Dark, and Classic floating panels from Settings or the listening Layout menu. Light and Dark show the transcript as a timed cue sheet beside the answer, with answer task tabs.
+- Work in floating dark panels with answer task tabs, adjustable text and panel colors, transparency and desktop blur.
 - Restore an interactive window with the recovery shortcut.
 
 

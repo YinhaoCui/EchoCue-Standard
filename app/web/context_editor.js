@@ -24,7 +24,7 @@
       '保留资料、转录和已显示的回答。已发送给服务商的内容无法撤回。',
     'Apply changes': '应用修改',
     'Discard draft': '放弃草稿',
-    Prompt: '提示词',
+    Prompt: '提示词（Prompt）',
     'Describe the role, task and answer format. Put background facts in the sources below.':
       '填写 AI 的角色、任务和回答格式；背景事实放在下方资料中。',
     'Prompt templates · saved on this computer': '提示词模板 · 保存在本机',

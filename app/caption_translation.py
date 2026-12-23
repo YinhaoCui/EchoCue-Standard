@@ -17,14 +17,6 @@ PREVIEW_INTERVAL = 1.0
 PREVIEW_MAX_CHARS = 400
 
 
-def display_transcript(text):
-    """Hide capture-device labels in the reading view, retaining saved source metadata.
-
-    Each device numbers its own speakers, so a numbered header keeps its device.
-    """
-    return re.sub(r'(?m)^(\[\d{2}:\d{2}:\d{2}) (?:电脑|麦克风|System audio|Microphone)\]', r'\1]', text)
-
-
 class CaptionPresenter:
     def __init__(self, app):
         self.app = app

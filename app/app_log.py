@@ -1,6 +1,6 @@
 """Local diagnostic log with secret redaction.
 
-Records go to data/logs/ai-listener.log (rotated, never uploaded). API keys
+Records go to data/logs/echocue.log (rotated, never uploaded). API keys
 registered with register_secret() and common key shapes are replaced before
 any record is written, so a log can be attached to a bug report.
 """
@@ -49,7 +49,7 @@ def get(name=''):
 def setup(folder, level=logging.INFO):
     """Attach the rotating file handler once. Returns the log path, or None if the folder is unwritable."""
     root = get()
-    path = folder / 'ai-listener.log'
+    path = folder / 'echocue.log'
     if any(getattr(h, 'baseFilename', None) == str(path) for h in root.handlers):
         return path
     try:

@@ -85,23 +85,7 @@
     const pop = doc.createElement('div');
     pop.setAttribute('role', 'listbox');
     pop.className = 'select-list';
-    [...select.options].forEach((option, index) => {
-      const item = doc.createElement('button');
-      item.type = 'button';
-      item.setAttribute('role', 'option');
-      item.textContent = option.textContent;
-      item.dataset.index = index;
-      item.disabled = option.disabled;
-      if (index === select.selectedIndex) {
-        item.classList.add('selected');
-        item.setAttribute('aria-selected', 'true');
-      }
-      item.addEventListener('click', () => {
-        closePopup(true);
-        pickOption(select, index);
-      });
-      pop.appendChild(item);
-    });
+    fillSelect(select, pop);
     showPopup(select, pop, (event) => {
       const items = [...pop.querySelectorAll('button:not(:disabled)')];
       const at = items.indexOf(doc.activeElement);
@@ -119,6 +103,44 @@
     (pop.querySelector('.selected') || pop.querySelector('button:not(:disabled)'))?.focus({ preventScroll: true });
     pop.querySelector('.selected')?.scrollIntoView({ block: 'nearest' });
   }
+
+  function fillSelect(select, pop) {
+    pop.replaceChildren();
+    [...select.options].forEach((option, index) => {
+      const item = doc.createElement('button');
+      item.type = 'button';
+      item.setAttribute('role', 'option');
+      item.textContent = option.textContent;
+      item.dataset.index = index;
+      item.dataset.value = option.value;
+      item.disabled = option.disabled;
+      if (index === select.selectedIndex) {
+        item.classList.add('selected');
+        item.setAttribute('aria-selected', 'true');
+      }
+      item.addEventListener('click', () => {
+        closePopup(true);
+        pickOption(select, index);
+      });
+      pop.appendChild(item);
+    });
+  }
+
+  // The options changed while the list was open: redraw it, keeping the reader's place.
+  window.refreshSelectList = (select) => {
+    if (open?.owner !== select) return;
+    const { pop } = open,
+      top = pop.scrollTop,
+      focused = pop.contains(doc.activeElement) ? doc.activeElement.dataset.value : null;
+    fillSelect(select, pop);
+    place(pop, select);
+    pop.scrollTop = top;
+    if (focused !== null) {
+      const items = [...pop.querySelectorAll('button:not(:disabled)')];
+      (items.find((item) => item.dataset.value === focused) || items[0])?.focus({ preventScroll: true });
+    }
+    reshape();
+  };
 
   // Chromium opens the native list on mousedown; stop it there.
   doc.addEventListener(

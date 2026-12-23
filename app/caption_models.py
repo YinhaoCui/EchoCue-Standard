@@ -136,6 +136,11 @@ class CaptionModels:
             display_model=model or providers.get(provider).default_model,
         ), None
 
+    def load(self):
+        provider = self.provider()
+        if provider not in WEB_TRANSLATORS and self.app.first_catalog_load(provider):
+            self.refresh()
+
     def refresh(self):
         a = self.app
         provider = self.provider()
@@ -177,6 +182,8 @@ class CaptionModels:
         a = self.app
         if providers.is_cli(provider):
             a.cli_catalogs[provider] = models
+            if a.provider.get() == provider:
+                a.show_cli_model(provider)
             if provider == providers.CODEX and extra is not None:
                 a.handle_event('codex_capabilities', extra)
             if provider == providers.ANTIGRAVITY and models:

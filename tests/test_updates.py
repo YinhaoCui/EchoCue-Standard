@@ -173,7 +173,8 @@ class HelperTests(TempFolder):
 
     def helper(self, mode, target, attempts=1):
         started = self.dir / 'started.txt'
-        exe = self.write('start.cmd', '@echo off\r\necho started> "%~dp0started.txt"\r\n')
+        # Started inside the app folder; step out first, or its working directory blocks the clean-up.
+        exe = self.write('start.cmd', '@echo off\r\ncd /d "%~dp0.."\r\necho started> "%~dp0started.txt"\r\n')
         done = subprocess.Popen(['cmd', '/c', 'exit'], creationflags=updates.NO_WINDOW)
         done.wait()
         script = Path(updates.__file__).with_name('apply_update.ps1')

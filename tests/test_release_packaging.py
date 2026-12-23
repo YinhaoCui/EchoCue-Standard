@@ -32,10 +32,8 @@ class ReleasePackagingTests(unittest.TestCase):
                 'runtime/dlx/deeplx.exe': 'DLX component',
                 'runtime/dlx/LICENSE.txt': 'MIT License',
                 'runtime/dlx/private.log': 'must not ship',
-                'runtime/Release/whisper-cli.exe': 'batch ASR',
-                'runtime/Release/whisper.dll': 'batch runtime',
-                'runtime/Release/test-vad.exe': 'unused diagnostic',
-                'runtime/ggml-base.bin': 'batch model',
+                'runtime/Release/leftover.exe': 'must not ship',
+                'runtime/leftover.bin': 'must not ship',
                 'tools/login_antigravity.cmd': '',
                 'tools/asr_models.json': '{}',
                 'README.md': '[中文](README_ZH.md)\n<img src="app/assets/echocue.png" />',
@@ -70,9 +68,8 @@ class ReleasePackagingTests(unittest.TestCase):
                     self.assertIn(prefix + name, names)
                 self.assertIn(b'src="_internal/app/assets/echocue.png"', bundle.read(prefix + 'README.md'))
                 self.assertEqual(bundle.read(prefix + 'VERSION'), b'1.0.0')
-                for name in ('Release/whisper-cli.exe', 'Release/whisper.dll', 'ggml-base.bin'):
-                    self.assertIn(prefix + '_internal/runtime/' + name, names)
-                self.assertNotIn(prefix + '_internal/runtime/Release/test-vad.exe', names)
+                self.assertIn(prefix + '_internal/runtime/asr/model.onnx', names)
+                self.assertFalse(any('leftover' in name for name in names))
                 self.assertFalse(any('/runtime/dlx/' in name for name in names))
                 self.assertFalse(any('/data/' in name or '/work/' in name for name in names))
             # A clean build supports native translators without the removed DLX component.

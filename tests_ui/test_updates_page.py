@@ -87,6 +87,15 @@ class UpdatesPageTests(unittest.TestCase):
         missing = self.page.evaluate('list => list.filter(text => !translations[text])', messages)
         self.assertEqual(missing, [])
 
+    def test_buttons_do_not_touch_the_line_below(self):
+        gap = self.page.evaluate(
+            """() => {
+              const row = document.querySelector('#check_updates').closest('label').getBoundingClientRect();
+              return row.top - document.querySelector('#update-next').getBoundingClientRect().bottom;
+            }"""
+        )
+        self.assertGreaterEqual(gap, 8)
+
     def test_start_up_check_is_off_until_chosen(self):
         self.assertEqual(self.page.input_value('#check_updates'), '0')
         self.page.select_option('#check_updates', '1')

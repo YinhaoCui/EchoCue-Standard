@@ -49,15 +49,6 @@ def main():
     runtime = internal / 'runtime'
     runtime.mkdir()
     shutil.copytree(dependencies / 'runtime/asr', runtime / 'asr', ignore=ignore)
-    # The batch-transcription fallback still uses whisper.cpp independently of streaming ASR.
-    legacy = dependencies / 'runtime/Release'
-    if legacy.is_dir():
-        (runtime / 'Release').mkdir()
-        for item in legacy.iterdir():
-            if item.is_file() and (item.suffix.lower() == '.dll' or item.name == 'whisper-cli.exe'):
-                shutil.copy2(item, runtime / 'Release' / item.name)
-    if (dependencies / 'runtime/ggml-base.bin').is_file():
-        shutil.copy2(dependencies / 'runtime/ggml-base.bin', runtime / 'ggml-base.bin')
     python = Path(sys.base_prefix)
     embedded = runtime / 'python'
     embedded.mkdir()

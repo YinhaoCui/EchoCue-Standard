@@ -11,7 +11,7 @@ python tools/package_release.py
 ./tools/build_installer.ps1 -CompilerPath 'C:/Program Files (x86)/Inno Setup 6/ISCC.exe'
 ```
 
-Optional batch transcription uses `runtime/Release/whisper-cli.exe`, its DLLs, and `runtime/ggml-base.bin`. When present, the packager includes them alongside streaming models. Local dependencies, models, generated packages and user files are excluded from Git.
+Local dependencies, models, generated packages and user files are excluded from Git.
 
 The installer is `dist/EchoCue-Standard-<version>-Setup-x64.exe`. Its default destination is `%LOCALAPPDATA%/Programs/EchoCue Standard`. Installed data goes to `%LOCALAPPDATA%/EchoCue Standard/data`; the portable edition keeps data in `_internal/data`. Upgrades and uninstall retain installed user data. The two editions use separate application identities and can coexist. Set distinct global shortcuts if running them together.
 

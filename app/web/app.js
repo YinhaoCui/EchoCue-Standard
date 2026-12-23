@@ -259,7 +259,10 @@ function setLanguage(value) {
 }
 function choose(id, values, value) {
   const el = $(id);
-  if (document.activeElement === el || pending.has(id) || el.getAttribute('aria-expanded') === 'true') return;
+  if (pending.has(id)) return;
+  // A select in use keeps its value, but still takes a new list: a catalog often arrives while it is open.
+  const expanded = el.getAttribute('aria-expanded') === 'true';
+  const held = document.activeElement === el || expanded ? el.value : null;
   const signature = JSON.stringify([values, language]);
   if (el.dataset.options !== signature) {
     el.replaceChildren(
@@ -271,8 +274,11 @@ function choose(id, values, value) {
       }),
     );
     el.dataset.options = signature;
+    el.value = held ?? value;
+    if (el.selectedIndex < 0) el.value = value;
+    if (expanded) window.refreshSelectList?.(el);
   }
-  el.value = value;
+  if (held === null) el.value = value;
 }
 function input(id, value) {
   const el = $(id);
@@ -293,6 +299,7 @@ function view(name) {
     });
   document.querySelectorAll('[data-view]').forEach((el) => el.classList.toggle('active', el.dataset.view === name));
   window.listenTools?.syncView();
+  if (name === 'settings') loadCatalog();
 }
 function textStream(id, value) {
   // Both panels show Markdown; renderMarkdown redraws only the blocks that changed.
@@ -418,6 +425,7 @@ fields.forEach((id) =>
     if (id === 'background_mode') applyBackground(value);
     await save(id, value);
     if (id === 'provider') await command('refresh');
+    if (id === 'key' || id === 'lm_base') loadCatalog();
     if (id === 'key') el.value = '';
   }),
 );
@@ -432,6 +440,7 @@ $('caption_provider').onchange = async () => {
   pending.set('caption_model', '');
   try {
     await command('settings', { values: { caption_provider: provider, caption_model: '' } });
+    loadCatalog();
   } finally {
     setTimeout(() => {
       pending.delete('caption_provider');
@@ -462,6 +471,12 @@ const SECTIONS = {
   'usage-settings': ['usage-settings'],
 };
 let openSection = 'models';
+// The full model list is read when its section first shows; the app asks each provider only once.
+function loadCatalog() {
+  if (document.body.dataset.view !== 'settings') return;
+  const action = { models: 'load_models', audio: 'load_caption_models' }[openSection];
+  if (action) command(action).catch(() => {});
+}
 function showSection(name) {
   openSection = name;
   for (const [key, ids] of Object.entries(SECTIONS)) ids.forEach((id) => ($(id).hidden = key !== name));
@@ -472,6 +487,7 @@ function showSection(name) {
     else b.removeAttribute('aria-current');
   });
   document.querySelector('.settings-content').scrollTop = 0;
+  loadCatalog();
 }
 document.querySelectorAll('[data-action]').forEach(
   (el) =>
@@ -1805,6 +1821,12 @@ function updateHalo() {
   const strength = (0.25 + 0.65 * Math.min(1, see * 1.3)).toFixed(2);
   const halo = light ? `rgba(0,0,0,${strength})` : `rgba(255,255,255,${strength})`;
   document.documentElement.style.setProperty('--listen-halo', halo);
+  // Button backing: contrasts with the text color, absent at the default transparency.
+  const backing = Math.max(0, Math.min(0.85, (see - 0.15) * 1.5)).toFixed(2);
+  document.documentElement.style.setProperty(
+    '--listen-key',
+    light ? `rgba(24,24,27,${backing})` : `rgba(250,250,250,${backing})`,
+  );
   // The outline is optional: off by default.
   document.documentElement.style.setProperty(
     '--listen-shadow',

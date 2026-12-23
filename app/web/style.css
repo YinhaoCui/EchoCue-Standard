@@ -4508,3 +4508,77 @@ body[data-theme='workbench'] .settings-page aside > .side {
   height: auto !important;
   padding-block: 5px !important;
 }
+/* Settings search. */
+#settings-search#settings-search {
+  flex: none;
+  width: 100%;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+.search-miss {
+  display: none !important;
+}
+#search-empty {
+  margin: 24px 0;
+}
+@media (max-width: 760px) {
+  #settings-search#settings-search {
+    width: 150px;
+    margin: 0;
+  }
+}
+/* Level meter: five bars that follow input loudness while transcribing. */
+.meter {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 24px;
+  padding: 0 4px;
+  flex: none;
+}
+.meter i {
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.3;
+  transform: scaleY(0.25);
+  transition: transform 0.12s ease-out;
+}
+.meter.on i {
+  opacity: 0.85;
+}
+.meter[data-level='1'] i {
+  transform: scaleY(0.5);
+}
+.meter[data-level='2'] i {
+  transform: scaleY(0.75);
+}
+.meter[data-level='3'] i {
+  transform: scaleY(0.9);
+}
+.meter:is([data-level='1'], [data-level='2'], [data-level='3']) i:nth-child(odd) {
+  height: 12px;
+}
+/* Shortcut keycaps on the Answer button. */
+#answer-keys {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 6px;
+  font: inherit;
+}
+#answer-keys[hidden] {
+  display: none;
+}
+#answer-keys span {
+  padding: 0 4px;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 16px;
+}
+@media (max-width: 1320px) {
+  #answer-keys {
+    display: none;
+  }
+}

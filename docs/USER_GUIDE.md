@@ -16,10 +16,10 @@ Choose **Interface style** in Settings → Interface settings, or **Layout → I
 
 Settings now use a single column with separate navigation for models, audio, meeting assistance, context, preferences and usage. Model IDs, reasoning and the LM Studio address are under **Model options**. Request limits, prediction, preparation, session reuse and answer mode remain available under **Preferences → Generation options**.
 
-Settings groups model, audio, context and preferences controls in one page. Prepare enters the listening page without clearing the session. Drag an empty area of the top capsule to move the window. Use Settings to return to configuration. The old main-interface entry has been removed; some tools still use native dialogs.
+Type in the search box above the section list to find a setting by its English or Chinese name, its options or its description; press Esc or pick a section to leave the results. Settings groups model, audio, context and preferences controls in one page. Prepare enters the listening page without clearing the session. Drag an empty area of the top capsule to move the window. Use Settings to return to configuration. The old main-interface entry has been removed; some tools still use native dialogs.
 
 
-Background choices in Preferences are translucent color, frosted surface and opaque. Frosted surface is a tinted material, not desktop blur.
+Background choices in Preferences are translucent color, frosted surface and opaque. On Listen, frosted follows the Transparency slider, translucent shows more of the desktop at the same setting, and opaque ignores the slider until you move it, which switches back to frosted. Frosted surface is a tinted material, not desktop blur.
 
 Resize the window from any outer edge or corner; there is no visible corner badge. In Classic Glass, drag a panel's left or right edge to change its width. In wide Midnight Studio, the transcript's right edge and the answer's left edge move the shared divider; their outer edges resize the window. Old independent panel widths do not create gaps in the two-column layout. Keyboard focus highlights the divider and supports arrow-key adjustments; double-click resets it. Horizontal bars in the stacked layout adjust panel heights.
 

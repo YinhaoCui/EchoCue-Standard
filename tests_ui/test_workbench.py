@@ -13,6 +13,7 @@ class WorkbenchTests(unittest.TestCase):
     tearDownClass = classmethod(listen.ListenPageTests.tearDownClass.__func__)
     setUp = listen.ListenPageTests.setUp
     tearDown = listen.ListenPageTests.tearDown
+    wait_option = listen.ListenPageTests.wait_option
     meeting_ack = listen.ListenPageTests.meeting_ack
     test_context_apply = listen.ListenPageTests.test_answer_applies_context_first_without_browser_storage
     test_context_conflict = listen.ListenPageTests.test_context_conflict_keeps_draft_until_discarded
@@ -21,6 +22,13 @@ class WorkbenchTests(unittest.TestCase):
     test_shortcuts = listen.ListenPageTests.test_shortcuts_open_in_settings_and_validate_save_and_reset
     test_menus = listen.ListenPageTests.test_menus_open_one_at_a_time_and_close
     test_close = listen.ListenPageTests.test_close_asks_tray_or_quit_and_can_remember
+    visible_settings = listen.ListenPageTests.visible_settings
+    panel_paint = listen.ListenPageTests.panel_paint
+    test_search = listen.ListenPageTests.test_settings_search_filters_rows_and_restores_the_section
+    test_search_apply = listen.ListenPageTests.test_settings_search_keeps_apply_buttons_and_leaves_on_navigation
+    test_backgrounds = listen.ListenPageTests.test_background_modes_change_the_listen_panels
+    test_look = listen.ListenPageTests.test_look_choices_apply_at_once_and_survive_a_busy_controller
+    test_meter = listen.ListenPageTests.test_level_meter_and_answer_shortcut
     test_focus_policy = listen.ListenPageTests.test_listening_avoids_activation_but_text_editors_allow_keyboard_focus
 
     def test_listening_window_stays_fixed_while_transcript_scrolls(self):

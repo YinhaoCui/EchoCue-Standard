@@ -10,6 +10,7 @@ import time
 import uuid
 
 HEADER = re.compile(r'(?m)^(\[\d{2}:\d{2}:\d{2} (?:电脑|麦克风|System audio|Microphone)(?: · Speaker \d+)?\]\n)')
+SPEAKER = re.compile(r' · Speaker (?=\d+\])')
 BATCH_DEADLINE = 1.5
 PREVIEW_STABILITY = 0.5
 PREVIEW_INTERVAL = 1.0
@@ -17,10 +18,11 @@ PREVIEW_MAX_CHARS = 400
 
 
 def display_transcript(text):
-    """Hide capture-device labels in the reading view, retaining saved source metadata."""
-    return re.sub(
-        r'(?m)^(\[\d{2}:\d{2}:\d{2}) (?:电脑|麦克风|System audio|Microphone)((?: · Speaker \d+)?\])', r'\1\2', text
-    )
+    """Hide capture-device labels in the reading view, retaining saved source metadata.
+
+    Each device numbers its own speakers, so a numbered header keeps its device.
+    """
+    return re.sub(r'(?m)^(\[\d{2}:\d{2}:\d{2}) (?:电脑|麦克风|System audio|Microphone)\]', r'\1]', text)
 
 
 class CaptionPresenter:
@@ -48,6 +50,10 @@ class CaptionPresenter:
 
     def notice(self, english, chinese):
         return english if self.app.locale.language == 'en' else chinese
+
+    def header(self, text):
+        """Localize a segment header for display; stored records keep 'Speaker N'."""
+        return SPEAKER.sub(self.notice(' · Speaker ', ' · 说话人'), self.app.locale.t(text))
 
     def body(self, text, draft=False, source=None, generation=0):
         if not text.strip():
@@ -268,10 +274,10 @@ class CaptionPresenter:
                         draft=not record.get('caption_ready', True),
                     )
                     header = record['text'].split('\n', 1)[0]
-                    views.append(dict(record, body=body, text=self.app.locale.t(header) + '\n' + body))
+                    views.append(dict(record, body=body, text=self.header(header) + '\n' + body))
                 return join_records(views, separator=separator)
         parts = HEADER.split(text)
-        return ''.join(self.app.locale.t(part) if HEADER.fullmatch(part) else self.body(part) for part in parts)
+        return ''.join(self.header(part) if HEADER.fullmatch(part) else self.body(part) for part in parts)
 
     def record_batches(self, records):
         now = time.monotonic()

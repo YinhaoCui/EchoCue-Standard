@@ -393,21 +393,53 @@ async function command(action, data = {}) {
 }
 let pendingSeq = 0;
 const pendingTokens = new Map();
-async function save(id, value) {
+// Look settings paint at once, so they hold until the controller reports the same value.
+// Letting go on a timer alone let a late, older state undo the choice on screen.
+const LOOK_KEYS = new Set([
+  'background_mode',
+  'listen_transparency',
+  'transcript_font_size',
+  'answer_font_size',
+  'listen_layout',
+  'listen_text_color',
+  'listen_panel_color',
+  'listen_text_bold',
+  'listen_text_outline',
+  'listen_presets',
+  'listen_frost',
+  'listen_theme_colors',
+  'ui_theme',
+]);
+function release(id) {
+  pending.delete(id);
+  pendingTokens.delete(id);
+}
+function settleLook(options) {
+  for (const id of LOOK_KEYS) if (pending.has(id) && String(options[id] ?? '') === String(pending.get(id))) release(id);
+}
+async function saveAll(values) {
   const tokenId = ++pendingSeq;
-  pending.set(id, value);
-  pendingTokens.set(id, tokenId);
+  let sent = false;
+  for (const [id, value] of Object.entries(values)) {
+    pending.set(id, value);
+    pendingTokens.set(id, tokenId);
+  }
   try {
-    await command('settings', { values: { [id]: value } });
+    await command('settings', { values });
+    sent = true;
   } finally {
-    setTimeout(() => {
-      if (pendingTokens.get(id) === tokenId) {
-        pending.delete(id);
-        pendingTokens.delete(id);
-      }
-    }, 500);
+    for (const id of Object.keys(values))
+      setTimeout(
+        () => {
+          if (pendingTokens.get(id) !== tokenId) return;
+          release(id);
+          if (LOOK_KEYS.has(id) && current) render(current); // refused or never confirmed: show what is really set
+        },
+        sent && LOOK_KEYS.has(id) ? 5000 : 500,
+      );
   }
 }
+const save = (id, value) => saveAll({ [id]: value });
 const fields = [
   'ui_theme',
   'listen_transparency',
@@ -448,6 +480,7 @@ fields.forEach((id) =>
     const el = $(id),
       value = el.type === 'checkbox' ? el.checked : el.value;
     if (id === 'ui_theme') applyTheme(value);
+    if (id === 'background_mode') applyBackground(value);
     await save(id, value);
     if (id === 'provider') await command('refresh');
     if (id === 'key') el.value = '';
@@ -732,6 +765,8 @@ document.addEventListener('keydown', (event) => {
 function render(s) {
   if (!s.provider) return;
   current = s;
+  settleLook(s.options);
+  applyBackground(pending.get('background_mode') || s.options.background_mode || 'frosted');
   if (language !== s.language) setLanguage(s.language);
   if (!pending.has('ui_theme')) applyTheme(s.options.ui_theme || 'workbench');
   const styles = [
@@ -746,7 +781,6 @@ function render(s) {
   for (const id of ['listen_text_color', 'listen_panel_color'])
     if (document.activeElement !== $(id) && !pending.has(id)) applyColor(id, s.options[id]);
   for (const id of TOGGLES) if (!pending.has(id)) applyToggle(id, s.options[id] || '0');
-  document.body.dataset.background = s.options.background_mode || 'frosted';
   choose(
     'background_mode',
     [
@@ -903,8 +937,12 @@ function render(s) {
   renderReadingLayout(s.options);
   renderPresets(s.options.listen_presets);
   renderHotkeys(s);
+  $('meter').classList.toggle('on', s.listening);
+  $('meter').dataset.level = s.listening ? String(s.level || 0) : '0';
+  renderKeys('answer-keys', s.hotkeys?.hotkey || '');
   window.workbench?.render(s);
   window.settingsTools?.render(s);
+  window.settingsSearch?.refresh();
   if (s.navigation_request?.id && s.navigation_request.id !== lastNavigation) {
     lastNavigation = s.navigation_request.id;
     if (s.navigation_request.section === 'shortcuts') goToShortcuts();
@@ -1325,6 +1363,20 @@ function hotkeyNotes(s) {
     input.setAttribute('aria-invalid', note ? 'true' : 'false');
   }
 }
+// Shortcut keycaps, e.g. Ctrl+Alt+Space -> [Ctrl][Alt][Space].
+function renderKeys(id, value) {
+  const el = $(id);
+  if (el.dataset.keys === value) return;
+  el.dataset.keys = value;
+  el.hidden = !value;
+  el.replaceChildren(
+    ...value.split('+').map((part) => {
+      const key = document.createElement('span');
+      key.textContent = part;
+      return key;
+    }),
+  );
+}
 function renderHotkeys(s) {
   for (const input of document.querySelectorAll('[data-hotkey]')) {
     if (!hotkeyDraft && !hotkeyBusy) input.value = s.hotkeys?.[input.dataset.hotkey] || '';
@@ -1442,14 +1494,31 @@ document.addEventListener('mousedown', (event) => {
   window.pywebview.api.drag().catch(() => {});
 });
 
+function applyBackground(mode) {
+  if (document.body.dataset.background === mode) return;
+  document.body.dataset.background = mode;
+  applyTransparency($('listen_transparency').value);
+}
 function applyTransparency(value) {
   const amount = Math.max(1, Math.min(99, Number(value) || 12));
   $('listen_transparency').value = amount;
   $('transparency-value').textContent = amount + '%';
-  document.documentElement.style.setProperty('--listen-alpha', String(1 - amount / 100));
+  // Every listening surface reads this one alpha: frosted follows the slider,
+  // translucent lets a fifth more of the desktop through, opaque ignores it.
+  const alpha = (1 - amount / 100) * (document.body.dataset.background === 'translucent' ? 0.8 : 1);
+  document.documentElement.style.setProperty(
+    '--listen-alpha',
+    document.body.dataset.background === 'opaque' ? '1' : String(Number(alpha.toFixed(4))),
+  );
   updateHalo();
 }
-$('listen_transparency').addEventListener('input', () => applyTransparency($('listen_transparency').value));
+$('listen_transparency').addEventListener('input', () => {
+  // Opaque panels ignore the slider, so moving it asks for see-through panels again.
+  if (document.body.dataset.background === 'opaque') {
+    applyBackground('frosted');
+    save('background_mode', 'frosted').catch(() => {});
+  } else applyTransparency($('listen_transparency').value);
+});
 let contextImageSignature = '';
 const contextImageCache = new Map();
 function mountContextImage(figure, item, url) {
@@ -2045,12 +2114,7 @@ async function applyLook(values) {
     .split(',')
     .map(Number);
   applyLayout(...(sizes.length === 3 ? [sizes[0], sizes[1], sizes[2], sizes[2], sizes[2]] : sizes));
-  for (const [key, value] of Object.entries(look)) pending.set(key, value);
-  try {
-    await command('settings', { values: look });
-  } finally {
-    setTimeout(() => Object.keys(look).forEach((key) => pending.delete(key)), 500);
-  }
+  await saveAll(look);
 }
 function savePresets(list) {
   return save('listen_presets', list.length ? JSON.stringify(list) : '');

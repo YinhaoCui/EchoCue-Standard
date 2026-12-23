@@ -160,6 +160,13 @@ def cli_provider(name):
     return providers.is_cli(name)
 
 
+def audio_level(*sources):
+    """Loudest input (0-100) quantized to four steps, so the page meter changes rarely."""
+    levels = [getattr(source, 'level', 0) for source in sources]
+    value = max((v for v in levels if isinstance(v, (int, float))), default=0)
+    return 0 if value < 3 else 1 if value < 10 else 2 if value < 25 else 3
+
+
 class GlassBridge:
     def __init__(self, app):
         self.app = app
@@ -270,6 +277,7 @@ class GlassBridge:
             '/markdown.js': 'markdown.js',
             '/popups.js': 'popups.js',
             '/updates.js': 'updates.js',
+            '/settings_search.js': 'settings_search.js',
             '/style.css': 'style.css',
             '/workbench.js': 'workbench.js',
             '/settings_tools.js': 'settings_tools.js',
@@ -336,6 +344,7 @@ class GlassBridge:
             prompt_result=getattr(self, 'prompt_result', None),
             prompt_presets=builtin_prompts(),
             hotkeys=dict(a.hotkeys),
+            level=audio_level(a.capture, a.mic),
             hotkey_defaults=dict(HOTKEY_DEFAULTS),
             hotkey_status=a.locale.t(a.hotkey_registration_note.get()),
             hotkey_result=getattr(self, 'hotkey_result', None),

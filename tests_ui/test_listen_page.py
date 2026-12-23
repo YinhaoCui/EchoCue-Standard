@@ -122,6 +122,7 @@ class FakeBridge:
                     '/markdown.js': 'markdown.js',
                     '/popups.js': 'popups.js',
                     '/updates.js': 'updates.js',
+                    '/settings_search.js': 'settings_search.js',
                     '/style.css': 'style.css',
                 }.get(self.path)
                 if self.path == '/workbench.js':
@@ -203,6 +204,8 @@ class FakeBridge:
                         bridge.state['options'].update(
                             {k: v for k, v in values.items() if k in OPTIONS and v in OPTIONS[k]}
                         )
+                        if values.get('background_mode') in ('translucent', 'frosted', 'opaque'):
+                            bridge.state['options']['background_mode'] = values['background_mode']
                         if 'history' in values:
                             bridge.state['history'] = values['history']
                         if values.get('language') in ('en', 'zh'):
@@ -923,6 +926,116 @@ class ListenPageTests(unittest.TestCase):
             "parseFloat(getComputedStyle(document.querySelector('#listen>.splitter'), '::after').height)"
         )
         self.assertLessEqual(thickness, 4)  # the visible handle stays thin
+
+    def panel_paint(self):
+        return self.page.evaluate("getComputedStyle(document.querySelector('.transcript-panel')).backgroundColor")
+
+    def test_background_modes_change_the_listen_panels(self):
+        page, seen = self.page, {}
+        for mode in ('frosted', 'translucent', 'opaque'):
+            page.evaluate("view('settings')")
+            page.click('aside [data-section="preferences"]')
+            page.select_option('#background_mode', mode)
+            page.evaluate("view('listen')")
+            seen[mode] = self.panel_paint()
+        self.assertEqual(len(set(seen.values())), 3, seen)
+        # Opaque hides the slider's effect, so moving the slider leaves that mode.
+        page.click('#layout-button')
+        page.evaluate(
+            "const s=$('listen_transparency');s.value=60;s.dispatchEvent(new Event('input'));s.dispatchEvent(new Event('change'))"
+        )
+        self.assertIn('0.4)', self.panel_paint())
+        self.wait_option('listen_transparency', '60')
+        self.wait_option('background_mode', 'frosted')
+
+    def test_look_choices_apply_at_once_and_survive_a_busy_controller(self):
+        page, publish = self.page, self.bridge.publish
+        with self.bridge.lock:
+            self.bridge.state['options']['listen_theme_colors'] = '0'
+        publish()
+        page.wait_for_function("current.options.listen_theme_colors === '0'")
+        self.bridge.publish = lambda: None  # the controller has not caught up yet
+        page.evaluate("view('settings')")
+        page.click('aside [data-section="preferences"]')
+        page.select_option('#background_mode', 'opaque')
+        page.evaluate(
+            "const c=$('listen_panel_color');c.value='#7e57c2';c.dispatchEvent(new Event('input'));c.dispatchEvent(new Event('change'))"
+        )
+        self.assertEqual(page.evaluate('document.body.dataset.background'), 'opaque')
+        self.wait_option('background_mode', 'opaque')
+        self.wait_option('listen_panel_color', '#7e57c2')
+        page.wait_for_timeout(900)
+        # An unrelated update still carries the old look.
+        with self.bridge.lock:
+            fresh = dict(self.bridge.state['options'])
+            self.bridge.state['options'].update(background_mode='frosted', listen_panel_color='#18181b')
+            self.bridge.state['status'] = 'Still working'
+            publish()
+        page.wait_for_function("document.querySelector('#status').textContent==='Still working'")
+        self.assertEqual(page.evaluate('document.body.dataset.background'), 'opaque')
+        page.evaluate("view('listen')")
+        self.assertEqual(self.panel_paint(), 'rgb(126, 87, 194)')
+        with self.bridge.lock:
+            self.bridge.state['options'].update(fresh)
+            publish()
+        page.wait_for_function("!pending.has('background_mode')&&!pending.has('listen_panel_color')")
+        self.assertEqual(self.panel_paint(), 'rgb(126, 87, 194)')
+
+    def visible_settings(self):
+        return self.page.evaluate("""() => [...document.querySelectorAll('.settings-grid select,.settings-grid input,.settings-grid textarea,.settings-grid button')]
+            .filter(el => el.checkVisibility()).map(el => el.id || el.dataset.i || '')""")
+
+    def test_settings_search_filters_rows_and_restores_the_section(self):
+        page = self.page
+        page.evaluate("view('settings')")
+        page.click('aside [data-section="audio"]')
+        heading, before = page.text_content('.intro h1'), self.visible_settings()
+        page.fill('#settings-search', 'speaker label')
+        self.assertIn('speaker_labels', self.visible_settings())
+        self.assertNotIn('auto_recap', self.visible_settings())
+        self.assertFalse(page.is_visible('#audio'))
+        page.fill('#settings-search', '说话人标注')  # Chinese finds it in the English interface too
+        self.assertIn('speaker_labels', self.visible_settings())
+        page.select_option('#speaker_labels', '1')
+        self.wait_option('speaker_labels', '1')
+        page.fill('#settings-search', 'deepseek')  # an option inside a list
+        self.assertIn('provider', self.visible_settings())
+        page.fill('#settings-search', '测速')  # a group title
+        self.assertIn('speed-start', self.visible_settings())
+        self.assertNotIn('quota-refresh', self.visible_settings())
+        page.fill('#settings-search', 'no such setting')
+        self.assertEqual(self.visible_settings(), [])
+        self.assertTrue(page.is_visible('#search-empty'))
+        page.press('#settings-search', 'Escape')
+        self.assertEqual(page.input_value('#settings-search'), '')
+        self.assertEqual(self.visible_settings(), before)
+        self.assertEqual(page.text_content('.intro h1'), heading)
+
+    def test_settings_search_keeps_apply_buttons_and_leaves_on_navigation(self):
+        page = self.page
+        page.evaluate("view('settings')")
+        page.fill('#settings-search', 'reference text')
+        self.assertTrue(page.is_visible('#documents'))
+        self.assertTrue(page.is_visible('.context-settings-save button'))
+        page.fill('#settings-search', 'click-through' if page.query_selector('#hotkey-passthrough') else 'capture')
+        self.assertTrue(page.is_visible('#hotkeys-save'))
+        page.click('aside [data-section="models"]')
+        self.assertEqual(page.input_value('#settings-search'), '')
+        self.assertTrue(page.is_visible('#provider'))
+        self.assertFalse(page.is_visible('#model'))  # Model options was closed before
+        self.assertEqual(page.evaluate("document.querySelectorAll('.search-miss').length"), 0)
+
+    def test_level_meter_and_answer_shortcut(self):
+        with self.bridge.lock:
+            self.bridge.state.update(listening=True, level=2, hotkeys={'hotkey': 'Ctrl+Alt+Space'})
+            self.bridge.publish()
+        self.page.wait_for_function("document.querySelector('#meter').dataset.level === '2'")
+        self.assertTrue(self.page.is_visible('#meter'))
+        self.assertEqual(self.page.locator('#answer-keys span').all_text_contents(), ['Ctrl', 'Alt', 'Space'])
+        with self.bridge.lock:
+            self.bridge.state['listening'] = False
+            self.bridge.publish()
+        self.page.wait_for_function("document.querySelector('#meter').dataset.level === '0'")
 
     def test_style_switch_keeps_controls_drafts_and_running_jobs(self):
         controls = '#provider,#model-picker,#key,#effort,#thinking_policy,#source,#device,#microphone,#asr_engine,#caption,#answer,#auto_answers,#auto_pace,#speaker_labels,#echo_suppression,#auto_recap,#question_mode,#warm_context,#speculate,#history,#deadline,#max_output,#lm_base,#instructions,#profile,#documents,[data-action],[data-window],[data-meeting],[data-refine]'

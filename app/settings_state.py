@@ -88,7 +88,13 @@ LAYOUT_KEYS = (
     'listen_text_bold',
     'listen_text_outline',
 )
-SAVED_LAYOUT_KEYS = LAYOUT_KEYS + ('listen_presets', 'close_action', 'check_updates', *PRESENTATION_DEFAULTS)
+SAVED_LAYOUT_KEYS = LAYOUT_KEYS + (
+    'listen_presets',
+    'background_mode',
+    'close_action',
+    'check_updates',
+    *PRESENTATION_DEFAULTS,
+)
 
 
 class SettingsState:

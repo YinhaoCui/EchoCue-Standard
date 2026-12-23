@@ -59,7 +59,7 @@ class EchoSuppressor:
 class LocalSpeakers:
     """One dominant voice per finalized segment; embeddings never leave memory."""
 
-    def __init__(self, root, first=1, extractor=None):
+    def __init__(self, root, first=None, extractor=None):
         if extractor is None:
             import sherpa_onnx
 
@@ -72,7 +72,7 @@ class LocalSpeakers:
             extractor = sherpa_onnx.SpeakerEmbeddingExtractor(config)
         self.extractor = extractor
         self.voices = {}
-        self.next_id = first
+        self.next_id = dict(first or {})  # source -> next number; each source counts from 1
 
     def identify(self, source, pcm, rate):
         import numpy as np
@@ -98,7 +98,8 @@ class LocalSpeakers:
             return ranked[0][1]
         if (ranked and ranked[0][0] > 0.40) or len(known) >= 12:
             return None
-        label = f'Speaker {self.next_id}'
-        self.next_id += 1
+        number = self.next_id.get(source, 1)
+        label = f'Speaker {number}'
+        self.next_id[source] = number + 1
         known.append((label, vector))
         return label

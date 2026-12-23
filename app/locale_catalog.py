@@ -555,7 +555,7 @@ EN.update(
         '目录来源：内置预设，尚未验证可用性。': 'Catalog source: built-in presets; availability not verified.',
         '尚未获取本地模型目录，请刷新或手动填写模型 ID。': 'Local catalog not loaded. Refresh or enter a model ID.',
         '尚未获取账号模型目录，请刷新或手动填写模型 ID。': 'Account catalog not loaded. Refresh or enter a model ID.',
-        '尚未获取账号模型目录。可刷新模型，或在“模型高级选项”中填写模型 ID。': 'Model catalog not loaded. Refresh models, or enter a model ID under Model options.',
+        '尚未获取账号模型目录。可刷新模型，或直接填写模型 ID。': 'Model catalog not loaded. Refresh models, or enter a model ID.',
         '目录读取失败；保留原列表，请检查登录、Key 和网络，也可手动填写模型 ID。': 'Catalog refresh failed. Previous list retained; check login, key and network, or enter a model ID.',
     }
 )

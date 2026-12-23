@@ -120,24 +120,6 @@ class ScreenshotUITests(unittest.TestCase):
         self.ui.receive_screenshot((self.ui.context_version - 1, attachment(), ''))
         self.assertEqual(len(self.ui.context_images), 1)
 
-    def test_preview_and_remove_last_image(self):
-        import tkinter as tk
-
-        photo = tk.PhotoImage(master=self.root, width=2, height=2)
-        photo.put('white', to=(0, 0, 2, 2))
-        item = attachment()
-        item['data'] = base64.b64encode(photo.tk.call(str(photo), 'data', '-format', 'png')).decode('ascii')
-        self.ui.context_images = [item]
-        self.ui.screenshot_manager()
-        self.root.update()
-        window = self.ui.screenshot_manager_window
-        canvas = next(w for w in window.winfo_children() if isinstance(w, tk.Canvas))
-        self.assertEqual(canvas.picture.width(), 2)
-        button = next(w for w in window.winfo_children() if w.winfo_class() == 'TButton')
-        button.invoke()
-        self.assertEqual(self.ui.context_images, [])
-        window.destroy()
-
     def test_screenshot_only_answer_passes_images_without_waiting_for_audio(self):
         self.ui.context_images = [attachment()]
         self.ui.provider.set('Gemini')

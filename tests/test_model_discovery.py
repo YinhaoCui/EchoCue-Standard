@@ -114,29 +114,29 @@ class DiscoveryUITests(unittest.TestCase):
 
     def test_claude_speed_refresh_reads_cli_instead_of_fixed_aliases(self):
         self.select_provider(providers.CLAUDE)
-        self.ui.show_speed_test()
+        self.ui.inline_speed_command('speed', {})
         with patch.object(providers, 'read_cli_models', return_value=(['account-opus'], None)) as read:
             self.ui.refresh_speed_models()
             kind, result = self.ui.events.get(timeout=3)
             self.assertEqual(kind, 'speed_models')
             self.ui.handle_event(kind, result)
         read.assert_called_once_with(providers.CLAUDE)
-        self.assertEqual(tuple(self.ui.speed_model_box['values']), ('account-opus',))
+        self.assertEqual(tuple(self.ui.inline_speed_state()['models']), ('account-opus',))
 
     def test_speed_api_catalog_filters_media_and_isolates_keys(self):
         self.select_provider('Gemini')
-        self.ui.show_speed_test()
+        self.ui.inline_speed_command('speed', {})
         with patch.object(a, 'list_provider_models', return_value={'new-chat', 'new-embedding'}):
             self.ui.refresh_speed_models()
             kind, result = self.ui.events.get(timeout=3)
             self.ui.handle_event(kind, result)
-        self.assertEqual(tuple(self.ui.speed_model_box['values']), ('new-chat',))
+        self.assertEqual(tuple(self.ui.inline_speed_state()['models']), ('new-chat',))
         self.ui.key.set('different-key')
         with patch.object(a, 'list_provider_models', side_effect=RuntimeError('fixture offline')):
             self.ui.refresh_speed_models()
             kind, result = self.ui.events.get(timeout=3)
             self.ui.handle_event(kind, result)
-        self.assertNotIn('new-chat', self.ui.speed_model_box['values'])
+        self.assertNotIn('new-chat', self.ui.inline_speed_state()['models'])
 
 
 if __name__ == '__main__':

@@ -54,10 +54,6 @@
   });
   const card = $('usage-settings');
   card.querySelector('h2').dataset.i = 'Usage & diagnostics';
-  document.querySelector('[data-section="usage-settings"]').dataset.i = 'Usage & diagnostics';
-  document
-    .querySelectorAll('#settings .side-bottom [data-action="speed"],#settings .side-bottom [data-action="check_apis"]')
-    .forEach((el) => el.remove());
   const notice = make('p', 'tools-notice');
   notice.setAttribute('role', 'status');
   card.append(notice);
@@ -156,7 +152,7 @@
   api.append(report);
   function openTools(part) {
     view('settings');
-    window.workbench.selectSection('usage-settings');
+    showSection('usage-settings');
     if (!current?.diagnostics?.speed) run('speed');
     requestAnimationFrame(() => $(part).scrollIntoView({ block: 'start' }));
   }
@@ -199,12 +195,7 @@
   function render(s) {
     const d = s?.diagnostics || {},
       b = d.speed;
-    if (
-      document.body.dataset.view === 'settings' &&
-      card.classList.contains('workbench-section-active') &&
-      !b &&
-      !opening
-    ) {
+    if (document.body.dataset.view === 'settings' && !card.hidden && !b && !opening) {
       opening = true;
       run('speed');
     }

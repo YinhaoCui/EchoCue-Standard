@@ -13,6 +13,30 @@ class GlassTests(unittest.TestCase):
     setUp = test_sessions.UITests.setUp
     tearDown = test_sessions.UITests.tearDown
 
+    def test_startup_assets_survive_a_parallel_load(self):
+        from concurrent.futures import ThreadPoolExecutor
+        import threading
+        from glass_bridge import ASSETS
+
+        bridge = GlassBridge(self.ui)
+        names = ('style.css', 'app.js', 'popups.js', 'listen_tools.js')
+        barrier = threading.Barrier(32)
+
+        def load(index):
+            name = names[index % len(names)]
+            barrier.wait(timeout=10)
+            with urllib.request.urlopen(bridge.url + '/' + name, timeout=10) as response:
+                return name, response.status, response.read()
+
+        try:
+            with ThreadPoolExecutor(max_workers=32) as pool:
+                results = list(pool.map(load, range(32)))
+            for name, status, data in results:
+                self.assertEqual(status, 200)
+                self.assertEqual(data, (ASSETS / name).read_bytes())
+        finally:
+            bridge.close()
+
     def test_state_omits_secrets_and_keeps_full_text(self):
         bridge = GlassBridge(self.ui)
         try:

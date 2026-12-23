@@ -7,7 +7,6 @@ import threading
 import time
 import uuid
 import tkinter as tk
-from tkinter import ttk
 from session_support import Cancelled
 from token_usage import normalize_usage
 from reasoning_support import choices
@@ -88,8 +87,6 @@ class SpeedTestUI:
     def inline_speed_command(self, action, data):
         """Use the existing benchmark without creating a Tk window."""
         if not hasattr(self, 'speed_provider'):
-            self.speed_window = None
-            self.speed_model_box = self.speed_effort_box = None
             self.speed_provider = tk.StringVar(master=self.root, value=self.provider.get())
             self.speed_model = tk.StringVar(master=self.root)
             self.speed_status = tk.StringVar(master=self.root)
@@ -147,97 +144,6 @@ class SpeedTestUI:
             results=getattr(self, 'speed_results', []),
         )
 
-    def show_speed_test(self):
-        if getattr(self, 'speed_window', None) and self.speed_window.winfo_exists():
-            self.speed_window.deiconify()
-            self.speed_window.lift()
-            return
-        if not hasattr(self, 'speed_results'):
-            self.speed_results = []
-        window = self.speed_window = tk.Toplevel(self.root)
-        window.title('Coding 回答测速')
-        window.geometry('1100x760')
-        box = ttk.Frame(window, padding=18)
-        box.pack(fill='both', expand=True)
-        ttk.Label(box, text='Coding 回答测速', style='Brand.TLabel').pack(anchor='w')
-        ttk.Label(
-            box,
-            text='独立选择测速模型，不改变正常回答配置。固定 Python 编程题，不带入个人资料或转录；云端请求可能计费。',
-            wraplength=980,
-        ).pack(anchor='w', pady=8)
-        ttk.Label(
-            box,
-            text='内置题目：实现 unique_in_order(items)，整数列表去重并保持顺序，O(n)，附三种情况的 assert 测试。',
-            wraplength=980,
-            style='Muted.TLabel',
-        ).pack(anchor='w', pady=(0, 8))
-        self.speed_provider = tk.StringVar(value=self.provider.get())
-        self.speed_model = tk.StringVar()
-        self.speed_status = tk.StringVar()
-        self.speed_effort = tk.StringVar(value=self.reasoning_selection.get())
-        self.speed_mode = tk.StringVar(value=self.answer_mode.get())
-        self.speed_fast = tk.BooleanVar(value=self.fast_mode.get())
-        self.speed_models = {}
-        self.speed_catalogs = {}
-        self.speed_editing = None
-        selection = ttk.Frame(box)
-        selection.pack(fill='x', pady=6)
-        ttk.Label(selection, text='平台').pack(side='left')
-        platform = ttk.Combobox(
-            selection, textvariable=self.speed_provider, values=providers.NAMES, state='readonly', width=21
-        )
-        platform.pack(side='left', padx=8)
-        platform.bind('<<ComboboxSelected>>', lambda _: self.change_speed_provider())
-        ttk.Label(selection, text='模型').pack(side='left')
-        self.speed_model_box = ttk.Combobox(selection, textvariable=self.speed_model, width=39)
-        self.speed_model_box.pack(side='left', padx=8)
-        ttk.Button(selection, text='刷新目录', command=self.refresh_speed_models).pack(side='left')
-        settings = ttk.Frame(box)
-        settings.pack(fill='x', pady=6)
-        ttk.Label(settings, text='思考强度').pack(side='left')
-        self.speed_effort_box = ttk.Combobox(settings, textvariable=self.speed_effort, state='readonly', width=16)
-        self.speed_effort_box.pack(side='left', padx=8)
-        ttk.Label(settings, text='回答模式').pack(side='left')
-        ttk.Combobox(
-            settings, textvariable=self.speed_mode, values=['快速', '推理', 'Coding'], state='readonly', width=10
-        ).pack(side='left', padx=8)
-        ttk.Checkbutton(settings, text='Gemini 快速回复', variable=self.speed_fast).pack(side='left')
-        self.speed_model.trace_add('write', lambda *_: self.update_speed_effort())
-        self.change_speed_provider()
-        controls = ttk.Frame(box)
-        controls.pack(fill='x', pady=6)
-        ttk.Button(controls, text='开始 Coding 测速', style='Primary.TButton', command=self.start_speed_test).pack(
-            side='left'
-        )
-        ttk.Button(controls, text='取消测速', command=self.cancel_speed_test).pack(side='left', padx=8)
-        ttk.Label(box, textvariable=self.speed_status, wraplength=980).pack(anchor='w', pady=8)
-        columns = ('time', 'provider', 'model', 'effort', 'first', 'total', 'rate', 'tokens', 'status')
-        table = self.speed_table = ttk.Treeview(box, columns=columns, show='headings', height=9)
-        for key, label, width in zip(
-            columns,
-            ['时间', '平台', '模型', '思考强度', '首段等待', '总耗时', '平均字/秒', '输出Token', '结果'],
-            [80, 100, 190, 85, 85, 80, 90, 85, 80],
-        ):
-            table.heading(key, text=label)
-            table.column(key, width=width, minwidth=55)
-        scroll = ttk.Scrollbar(box, orient='vertical', command=table.yview)
-        table.configure(yscrollcommand=scroll.set)
-        scroll.pack(side='right', fill='y')
-        table.pack(fill='both', expand=True)
-        table.bind('<<TreeviewSelect>>', self.show_speed_detail)
-        ttk.Label(
-            box,
-            text='首段等待包含网络与思考；平均字/秒=答案字符数÷总耗时，不等于模型解码 Token/s。流式接口收到首段正文即显示。',
-            wraplength=980,
-            style='Muted.TLabel',
-        ).pack(anchor='w', pady=8)
-        self.speed_detail = tk.Text(
-            box, height=5, wrap='word', relief='flat', bg='#101824', padx=10, pady=8, state='disabled'
-        )
-        self.speed_detail.pack(fill='x')
-        self.render_speed_results()
-        self.tick_speed()
-
     def speed_key(self, provider):
         return (
             self.key.get().strip()
@@ -258,8 +164,6 @@ class SpeedTestUI:
                 if provider == self.api_editing
                 else self.api_settings.get(provider, {}).get('model', '')
             )
-        if self.speed_model_box is not None:
-            self.speed_model_box['values'] = self.speed_catalog(provider)
         self.speed_status.set(self.speed_catalog_note(provider))
         self.speed_model.set(self.speed_models.get(provider, initial))
         self.speed_effort.set(self.reasoning_settings.get(provider + '|' + self.speed_model.get(), '自动'))
@@ -267,8 +171,6 @@ class SpeedTestUI:
 
     def update_speed_effort(self):
         values = choices(self.speed_provider.get(), self.speed_model.get(), self.codex_capabilities)
-        if self.speed_effort_box is not None:
-            self.speed_effort_box.configure(values=values, state='readonly' if len(values) > 2 else 'disabled')
         if self.speed_effort.get() not in values:
             self.speed_effort.set('自动')
 
@@ -296,9 +198,6 @@ class SpeedTestUI:
         provider = self.speed_provider.get()
         key = self.speed_key(provider)
         catalog_key = self.speed_catalog_key(provider)
-        if self.speed_model_box is not None:
-            self.speed_model_box['values'] = self.speed_catalog(provider)
-        window = self.speed_window
         base = self.advanced['lm_base'].get()
         if providers.requires_key(provider) and not key:
             self.speed_status.set('请先在主窗口设置该平台的 API Key。')
@@ -311,13 +210,12 @@ class SpeedTestUI:
                     models = providers.read_cli_models(provider)[0]
                 else:
                     models = select_models(provider, a.list_provider_models(provider, key, base=base))
-                self.events.put(('speed_models', (window, provider, catalog_key, models, '')))
+                self.events.put(('speed_models', (provider, catalog_key, models, '')))
             except Exception:
                 self.events.put(
                     (
                         'speed_models',
                         (
-                            window,
                             provider,
                             catalog_key,
                             [],
@@ -329,9 +227,7 @@ class SpeedTestUI:
         threading.Thread(target=read, daemon=True).start()
 
     def receive_speed_models(self, value):
-        window, provider, catalog_key, models, error = value
-        if self.speed_window is not window or (window is not None and not window.winfo_exists()):
-            return
+        provider, catalog_key, models, error = value
         if not error:
             self.speed_catalogs[catalog_key] = models
         if not error and models and provider == providers.ANTIGRAVITY:
@@ -340,8 +236,6 @@ class SpeedTestUI:
             set_model_catalog(models)
         if self.speed_provider.get() != provider or catalog_key != self.speed_catalog_key(provider):
             return
-        if not error and self.speed_model_box is not None:
-            self.speed_model_box['values'] = models
         self.speed_status.set(
             self.speed_catalog_note(provider) + ' ' + (error or f'已读取 {len(models)} 个模型；请选择或输入模型 ID。')
         )
@@ -349,14 +243,6 @@ class SpeedTestUI:
     def cancel_speed_test(self):
         if getattr(self, 'speed_cancel', None):
             self.speed_cancel.set()
-
-    def tick_speed(self):
-        if self.closed or not self.speed_window.winfo_exists():
-            return
-        if getattr(self, 'speed_busy', False):
-            self.speed_status.set(f"测速中 · {self.speed_target} · {time.monotonic() - self.speed_started:.1f} 秒")
-        window = self.speed_window
-        self.root.after(250, lambda: self.tick_speed() if self.speed_window is window else None)
 
     def start_speed_test(self):
         import audio_answer as a
@@ -447,43 +333,3 @@ class SpeedTestUI:
             + ' · '
             + (result['error'] or '已记录用量。测试只代表本次编程题；结果不自动执行或判定代码正确性。')
         )
-        if self.speed_window is not None and self.speed_window.winfo_exists():
-            self.render_speed_results()
-            self.speed_status.set(
-                result['status']
-                + ' · '
-                + (result['error'] or '已记录用量。测试只代表本次编程题；结果不自动执行或判定代码正确性。')
-            )
-
-    def render_speed_results(self):
-        self.speed_table.delete(*self.speed_table.get_children())
-        for i, r in enumerate(self.speed_results):
-            self.speed_table.insert(
-                '',
-                'end',
-                iid=str(i),
-                values=tuple(
-                    self.locale.t(v)
-                    for v in (
-                        r['time'],
-                        r['provider'],
-                        r['model'],
-                        r['effort'],
-                        f"{r['first']:.2f}s" if r['first'] is not None else '不可测',
-                        f"{r['elapsed']:.2f}s",
-                        f"{r['chars_per_second']:.1f}",
-                        r['output_tokens'] if r['output_tokens'] is not None else '未知',
-                        r['status'],
-                    )
-                ),
-            )
-
-    def show_speed_detail(self, event=None):
-        selected = self.speed_table.selection()
-        if not selected:
-            return
-        result = self.speed_results[int(selected[0])]
-        self.speed_detail.configure(state='normal')
-        self.speed_detail.delete('1.0', 'end')
-        self.speed_detail.insert('end', result['error'] or result['text'])
-        self.speed_detail.configure(state='disabled')

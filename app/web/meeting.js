@@ -22,7 +22,7 @@
     'Load scene': '加载场景',
     'Delete scene': '删除场景',
     'Save scene': '保存场景',
-    'Refine an answer': '追问与改写',
+    'Refine an answer': '继续处理回答',
     'Completed answer': '已完成的回答',
     Shorten: '缩短回答',
     'Give an example': '举例说明',
@@ -61,9 +61,10 @@
   refinements.id = 'meeting-refinements';
   refinements.innerHTML =
     '<summary data-i="Refine an answer">Refine an answer</summary><label class="context-field"><span data-i="Completed answer">Completed answer</span><select id="meeting-answer"></select></label><div class="context-tools"><button data-refine="shorten" data-i="Shorten">Shorten</button><button data-refine="example" data-i="Give an example">Give an example</button><button data-refine="code" data-i="Complete code">Complete code</button></div><label class="context-field"><span data-i="Follow-up question">Follow-up question</span><input id="meeting-followup" maxlength="10000"></label><button data-refine="followup" data-i="Ask follow-up">Ask follow-up</button><p id="meeting-action-status" role="status"></p>';
-  $('output').before(refinements);
+  $('output').after(refinements);
   const recap = document.createElement('button');
   recap.dataset.meeting = 'finish_recap';
+  recap.dataset.icon = 'list-checks';
   recap.dataset.i = 'Finish & recap';
   recap.textContent = 'Finish & recap';
   $('more-menu').append(recap);

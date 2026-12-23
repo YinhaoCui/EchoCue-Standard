@@ -2,7 +2,6 @@
 
 import threading
 import tkinter as tk
-from tkinter import ttk
 import providers
 
 CLI_PRESETS = {providers.CLAUDE: ['sonnet', 'opus', 'haiku']}
@@ -33,11 +32,11 @@ class CliModels:
         return '尚未获取账号模型目录，请刷新或手动填写模型 ID。'
 
     def cli_row_note(self, provider, result=''):
-        """The one hint under the Settings model picker; the custom ID field is in Model options."""
+        """The one hint under the Settings model picker; the custom ID field is just below it."""
         if provider in self.cli_catalogs or provider in CLI_PRESETS:
             parts = [self.cli_catalog_note(provider), result]
         else:
-            parts = [result or '尚未获取账号模型目录。可刷新模型，或在“模型高级选项”中填写模型 ID。']
+            parts = [result or '尚未获取账号模型目录。可刷新模型，或直接填写模型 ID。']
         return ' '.join(part for part in [*parts, providers.get(provider).model_note] if part)
 
     def show_cli_model(self, provider):
@@ -70,6 +69,7 @@ class CliModels:
     def receive_cli_models(self, result):
         provider, models, raw, error = result
         self.cli_loading.discard(provider)
+        self.cli_catalog_text = ''
         if not error:
             self.cli_catalogs[provider] = models
         if not error and models and provider == providers.ANTIGRAVITY:
@@ -81,11 +81,4 @@ class CliModels:
                 self.cli_row_note(provider, error or f'已读取 {len(models)} 个模型；可用权限以账号为准。')
             )
         if raw and not models:
-            window = tk.Toplevel(self.root)
-            window.title('Antigravity 模型目录')
-            window.geometry('760x500')
-            ttk.Label(window, text='从目录复制模型 ID，填入主窗口的回答模型。').pack(anchor='w', padx=12, pady=12)
-            text = tk.Text(window, wrap='word')
-            text.pack(fill='both', expand=True, padx=12, pady=12)
-            text.insert('end', raw)
-            text.configure(state='disabled')
+            self.cli_catalog_text = raw

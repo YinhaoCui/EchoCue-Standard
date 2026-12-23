@@ -10,7 +10,6 @@ import subprocess
 import threading
 import time
 import tkinter as tk
-from tkinter import ttk
 import uuid
 
 
@@ -117,9 +116,6 @@ class Screenshots:
 
     def update_screenshot_note(self):
         self.screenshot_note.set(f'上下文截图 {len(self.context_images)} 张 · 准备上下文或回答时发送')
-        manager = getattr(self, 'screenshot_manager_window', None)
-        if manager is not None and manager.winfo_exists():
-            self.refresh_screenshot_manager()
 
     def capture_screenshot(self):
         if self.screenshot_busy or getattr(self, 'closing', False):
@@ -183,60 +179,3 @@ class Screenshots:
         self.update_screenshot_note()
         self.save_session()
         self.status.set('截图已加入上下文：' + item['title'] + '；可点击“查看截图”检查。')
-
-    def screenshot_manager(self):
-        manager = getattr(self, 'screenshot_manager_window', None)
-        if manager is not None and manager.winfo_exists():
-            manager.lift()
-            return
-        win = tk.Toplevel(self.root)
-        win.title('上下文截图')
-        win.geometry('850x650')
-        self.screenshot_manager_window = win
-        ttk.Label(win, text='点击截图查看；移除后不再用于新的回答。截图中如有黑屏，请移除后重试。').pack(
-            anchor='w', padx=10, pady=8
-        )
-        listing = tk.Listbox(win, height=5)
-        listing.pack(fill='x', padx=10)
-        canvas = tk.Canvas(win, background='#101824')
-        canvas.pack(fill='both', expand=True, padx=10, pady=8)
-
-        def refresh():
-            listing.delete(0, 'end')
-            canvas.delete('all')
-            for item in self.context_images:
-                listing.insert('end', item['created'] + ' · ' + item['title'])
-
-        self.refresh_screenshot_manager = refresh
-
-        def preview(_=None):
-            if not listing.curselection():
-                return
-            item = self.context_images[listing.curselection()[0]]
-            full = tk.PhotoImage(data=item['data'], master=win)
-            scale = max(
-                1,
-                (full.width() + max(1, canvas.winfo_width()) - 1) // max(1, canvas.winfo_width()),
-                (full.height() + max(1, canvas.winfo_height()) - 1) // max(1, canvas.winfo_height()),
-            )
-            canvas.picture = full.subsample(scale)
-            canvas.delete('all')
-            canvas.create_image(0, 0, anchor='nw', image=canvas.picture)
-
-        def remove():
-            if not listing.curselection():
-                return
-            self.context_images.pop(listing.curselection()[0])
-            self.context_changed()
-            self.update_screenshot_note()
-            self.save_session()
-            canvas.delete('all')
-            refresh()
-
-        ttk.Button(win, text='移除所选截图', command=remove).pack(pady=5)
-        listing.bind('<<ListboxSelect>>', preview)
-        canvas.bind('<Configure>', preview)
-        refresh()
-        if self.context_images:
-            listing.selection_set(0)
-            win.after_idle(preview)

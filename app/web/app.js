@@ -23,8 +23,6 @@ const translations = {
   'Independent of answers. Uses the lowest supported thinking level. API keys are shared with the selected provider settings.':
     '字幕翻译可以单独选一个更快的模型，密钥与该平台共用。',
   Transparency: '透明度',
-  Taskbar: '任务栏',
-  'Tray icon': '托盘图标',
   'Close button': '关闭按钮',
   'Close EchoCue?': '关闭 EchoCue？',
   'Keep it running in the tray, or quit completely.': '可以最小化到托盘继续运行，也可以彻底退出。',
@@ -147,20 +145,13 @@ const translations = {
   Compact: '紧凑',
   'Large text': '大字',
   'Delete preset': '删除预设',
-  'Interface style': '界面风格',
   'Interface language': '界面语言',
-  'Classic floating panels': '经典浮窗',
-  Light: '浅色',
-  Dark: '深色',
-  'Midnight Studio': '深色工作台',
-  'Cosmic Gravity': '宇宙引力',
   'Default model': '默认模型',
   English: '英语',
   Chinese: '中文',
   Coding: '编程',
   'Shortcuts ready': '快捷键已就绪',
   'LM Studio URL': 'LM Studio 地址',
-  'Model options': '模型高级选项',
   'Generation options': '生成与上下文选项',
   'Window appearance': '窗口外观',
   'Resize transcript and answer': '调整转录与回答区域',
@@ -175,6 +166,17 @@ const translations = {
   'Click a field and press the keys. Backspace clears it; an empty field is not used.':
     '点一下输入框，直接按下按键。按退格键清空；留空的功能不使用快捷键。',
 };
+Object.assign(translations, {
+  'Your workspace, ready when you are': '配置好，即可开始',
+  'Choose how your answers take shape.': '选择回答模型和思考方式。',
+  'Separate listening from answering.': '转录与回答独立设置。',
+  'Transcript finalization': '转录定稿速度',
+  'Cancel answers': '取消回答',
+  'Resize transcript and answer': '调整转录与回答的高度',
+  Meeting: '会议',
+  Panels: '面板',
+  Language: '语言',
+});
 const optionNames = {
   'DeepL (built-in)': ['DeepL (built-in)', 'DeepL（内置免 Key）'],
   'Google Translate (built-in)': ['Google Translate (built-in)', '谷歌翻译（内置免 Key）'],
@@ -182,7 +184,7 @@ const optionNames = {
   电脑: ['System audio', '电脑'],
   麦克风: ['Microphone', '麦克风'],
   '电脑 + 麦克风': ['System + microphone', '电脑 + 麦克风'],
-  长问题: ['When I press Answer', '我点回答时'],
+  长问题: ['Long question', '长问题'],
   快速问答: ['Quick Q&A', '快速问答'],
   开启: ['On', '开启'],
   关闭: ['Off', '关闭'],
@@ -233,6 +235,7 @@ function setLanguage(value) {
     );
   $('preset-name').placeholder = t('Preset name');
   presetSignature = '';
+  document.querySelectorAll('[data-placeholder-i]').forEach((el) => (el.placeholder = t(el.dataset.placeholderI)));
   $('model').placeholder = t('Default model');
   ['context-resize', 'resize-grip'].forEach((id) => ($(id).title = t('Drag to resize')));
   // Names read by screen readers follow the language too. data-aria keeps the English
@@ -289,78 +292,14 @@ function view(name) {
       if (el._follow !== false) el.scrollTop = el.scrollHeight;
     });
   document.querySelectorAll('[data-view]').forEach((el) => el.classList.toggle('active', el.dataset.view === name));
-  window.workbench?.syncContext();
-}
-function darkWorkspace() {
-  return ['midnight', 'cosmic', 'workbench'].includes(document.body.dataset.theme);
-}
-function midnightColumns() {
-  return darkWorkspace() && matchMedia('(min-width:1101px)').matches;
-}
-function applyTheme(value) {
-  const choice = ['classic', 'cosmic', 'workbench'].includes(value) ? value : 'workbench';
-  const theme = choice === 'cosmic' ? 'workbench' : choice,
-    palette = choice === 'cosmic' ? 'dark' : 'light';
-  for (const id of ['ui_theme', 'live-ui-theme']) if ($(id)?.options.length) $(id).value = choice;
-  if (document.body.dataset.theme === theme && document.body.dataset.palette === palette) return;
-  document.body.dataset.theme = theme;
-  document.body.dataset.palette = palette;
-  window.workbench?.themeChanged();
-  for (const id of ['listen_text_color', 'listen_panel_color'])
-    applyColor(id, pending.get(id) ?? current?.options?.[id]);
-  requestAnimationFrame(() => {
-    applyLayout(...layout);
-    positionMenus();
-    scheduleShape();
-  });
-}
-const CUE_HEADER = /^\[(\d{2}:\d{2}:\d{2})(?: ([^\]·]+?))?(?: · ([^\]]+))?\]$/;
-function renderCueSheet(el, text) {
-  // The transcript as a script: time in a narrow left column, speech beside it.
-  // Speech is spoken text, so it is shown as written, never parsed as Markdown.
-  // Only rows from the first changed block onwards are rebuilt.
-  const old = el._mdBlocks || [],
-    blocks = text.split(/\n{2,}/).filter((block) => block.trim());
-  if (!el._mdBlocks) el.textContent = '';
-  let same = 0;
-  while (same < old.length && same < blocks.length && old[same].key === blocks[same]) same++;
-  for (const gone of old.slice(same)) gone.node.remove();
-  const rows = old.slice(0, same);
-  for (const block of blocks.slice(same)) {
-    const lines = block.split('\n'),
-      header = CUE_HEADER.exec(lines[0].trim()),
-      node = document.createElement('div'),
-      time = document.createElement('div'),
-      speech = document.createElement('div');
-    node.className = header ? 'cue' : 'cue cue-live';
-    time.className = 'cue-time';
-    speech.className = 'cue-text';
-    if (header) {
-      time.textContent = header[1].slice(0, 5);
-      time.title = header[1];
-      const who = [header[2], header[3]].filter(Boolean).map((name) => label(name));
-      if (who.length) {
-        const name = document.createElement('span');
-        name.className = 'cue-who';
-        name.textContent = who.join(' · ');
-        time.appendChild(name);
-      }
-    }
-    speech.textContent = (header ? lines.slice(1) : lines).join('\n');
-    node.append(time, speech);
-    el.appendChild(node);
-    rows.push({ key: block, node });
-  }
-  el._mdBlocks = rows;
-  el._mdSource = text;
+  window.listenTools?.syncView();
 }
 function textStream(id, value) {
-  // Answers are Markdown, the transcript is a cue sheet; both redraw only what changed.
+  // Both panels show Markdown; renderMarkdown redraws only the blocks that changed.
   const el = $(id);
   if (el._mdSource === value) return;
   const follow = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
-  if (id === 'transcript') renderCueSheet(el, value || '');
-  else renderMarkdown(el, value || '');
+  renderMarkdown(el, value || '');
   if (follow) el.scrollTop = el.scrollHeight;
 }
 function attachments(id, images) {
@@ -393,23 +332,52 @@ async function command(action, data = {}) {
 }
 let pendingSeq = 0;
 const pendingTokens = new Map();
-async function save(id, value) {
+// Look settings paint at once, so they hold until the controller reports the same value.
+// Letting go on a timer alone let a late, older state undo the choice on screen.
+const LOOK_KEYS = new Set([
+  'background_mode',
+  'listen_transparency',
+  'transcript_font_size',
+  'answer_font_size',
+  'listen_layout',
+  'listen_text_color',
+  'listen_panel_color',
+  'listen_text_bold',
+  'listen_text_outline',
+  'listen_presets',
+  'listen_frost',
+]);
+function release(id) {
+  pending.delete(id);
+  pendingTokens.delete(id);
+}
+function settleLook(options) {
+  for (const id of LOOK_KEYS) if (pending.has(id) && String(options[id] ?? '') === String(pending.get(id))) release(id);
+}
+async function saveAll(values) {
   const tokenId = ++pendingSeq;
-  pending.set(id, value);
-  pendingTokens.set(id, tokenId);
+  let sent = false;
+  for (const [id, value] of Object.entries(values)) {
+    pending.set(id, value);
+    pendingTokens.set(id, tokenId);
+  }
   try {
-    await command('settings', { values: { [id]: value } });
+    await command('settings', { values });
+    sent = true;
   } finally {
-    setTimeout(() => {
-      if (pendingTokens.get(id) === tokenId) {
-        pending.delete(id);
-        pendingTokens.delete(id);
-      }
-    }, 500);
+    for (const id of Object.keys(values))
+      setTimeout(
+        () => {
+          if (pendingTokens.get(id) !== tokenId) return;
+          release(id);
+          if (LOOK_KEYS.has(id) && current) render(current); // refused or never confirmed: show what is really set
+        },
+        sent && LOOK_KEYS.has(id) ? 5000 : 500,
+      );
   }
 }
+const save = (id, value) => saveAll({ [id]: value });
 const fields = [
-  'ui_theme',
   'listen_transparency',
   'listen_text_color',
   'listen_panel_color',
@@ -447,7 +415,7 @@ fields.forEach((id) =>
     if (['profile', 'documents', 'instructions'].includes(id)) return;
     const el = $(id),
       value = el.type === 'checkbox' ? el.checked : el.value;
-    if (id === 'ui_theme') applyTheme(value);
+    if (id === 'background_mode') applyBackground(value);
     await save(id, value);
     if (id === 'provider') await command('refresh');
     if (id === 'key') el.value = '';
@@ -483,14 +451,28 @@ $('caption-model-picker').onchange = () => {
   $(id).onchange = () => save(target, $(id).value);
 });
 document.querySelectorAll('[data-view]').forEach((el) => (el.onclick = () => view(el.dataset.view)));
-document.querySelectorAll('[data-section]').forEach(
-  (el) =>
-    (el.onclick = () => {
-      if (el.dataset.section === 'preferences') document.querySelector('#preferences details').open = true;
-      $(el.dataset.section).scrollIntoView({ behavior: 'smooth', block: 'start' });
-      document.querySelectorAll('[data-section]').forEach((b) => b.classList.toggle('active', b === el));
-    }),
-);
+// Settings show one section at a time; Models also carries the usage summary.
+const SECTIONS = {
+  models: ['models', 'usage-card'],
+  audio: ['audio'],
+  'meeting-settings': ['meeting-settings'],
+  context: ['context'],
+  preferences: ['preferences'],
+  shortcuts: ['shortcuts'],
+  'usage-settings': ['usage-settings'],
+};
+let openSection = 'models';
+function showSection(name) {
+  openSection = name;
+  for (const [key, ids] of Object.entries(SECTIONS)) ids.forEach((id) => ($(id).hidden = key !== name));
+  document.querySelectorAll('[data-section]').forEach((b) => {
+    const on = b.dataset.section === name;
+    b.classList.toggle('active', on);
+    if (on) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  });
+  document.querySelector('.settings-content').scrollTop = 0;
+}
 document.querySelectorAll('[data-action]').forEach(
   (el) =>
     (el.onclick = async () => {
@@ -598,13 +580,14 @@ document.querySelectorAll('[data-copy]').forEach(
   (el) =>
     (el.onclick = async () => {
       try {
-        const source =
-          el.dataset.copy === 'output' && document.body.dataset.theme === 'workbench'
-            ? $('workbench-output')
-            : $(el.dataset.copy);
+        const source = $(el.dataset.copy);
         await navigator.clipboard.writeText(source._mdSource ?? source.textContent);
         el.textContent = t('Copied');
-        setTimeout(() => (el.textContent = t('Copy')), 1000);
+        el.dataset.icon = 'check';
+        setTimeout(() => {
+          el.textContent = t('Copy');
+          el.dataset.icon = 'copy';
+        }, 1000);
       } catch {
         $('status').textContent = language === 'zh' ? '请选择正文后按 Ctrl+C。' : 'Select the text and press Ctrl+C.';
       }
@@ -619,30 +602,10 @@ function toggleMenu(id, open = id ? $(id).hidden : false) {
     const show = menu === id && open;
     $(menu).hidden = !show;
     $(button).setAttribute('aria-expanded', String(show));
-  }
-  positionMenus();
-  scheduleShape();
-}
-function positionMenus() {
-  for (const [id, anchor] of Object.entries(MENUS)) {
-    const menu = $(id);
-    if (menu.hidden) continue;
-    const button = $(anchor).getBoundingClientRect(),
-      parent = menu.offsetParent.getBoundingClientRect();
-    const above = document.body.dataset.theme === 'workbench' || button.bottom > innerHeight / 2;
-    const space = Math.max(40, above ? button.top - 16 : innerHeight - button.bottom - 16);
-    menu.style.maxHeight = Math.min(520, space) + 'px';
-    menu.style.maxWidth = innerWidth - 16 + 'px';
-    const rect = menu.getBoundingClientRect();
-    menu.style.right = 'auto';
-    menu.style.bottom = 'auto';
-    menu.style.left =
-      Math.max(8, Math.min(button.right - rect.width, innerWidth - rect.width - 8)) - parent.left + 'px';
-    menu.style.top = (above ? Math.max(8, button.top - rect.height - 8) : button.bottom + 8) - parent.top + 'px';
+    // Use the room the window has, so a menu scrolls only when it really cannot fit.
+    if (show) $(menu).style.maxHeight = Math.max(160, innerHeight - $(menu).getBoundingClientRect().top - 12) + 'px';
   }
 }
-addEventListener('resize', positionMenus);
-document.addEventListener('scroll', positionMenus, true);
 document.addEventListener('pointerdown', (event) => {
   if (!event.target.closest('.menu,#more,#layout-button')) toggleMenu(null);
 });
@@ -732,30 +695,14 @@ document.addEventListener('keydown', (event) => {
 function render(s) {
   if (!s.provider) return;
   current = s;
+  settleLook(s.options);
+  applyBackground(pending.get('background_mode') || s.options.background_mode || 'frosted');
   if (language !== s.language) setLanguage(s.language);
-  if (!pending.has('ui_theme')) applyTheme(s.options.ui_theme || 'workbench');
-  const styles = [
-    { value: 'workbench', text: t('Light') },
-    { value: 'cosmic', text: t('Dark') },
-    { value: 'classic', text: t('Classic floating panels') },
-  ];
-  for (const id of ['ui_theme', 'live-ui-theme'])
-    choose(id, styles, pending.get('ui_theme') || s.options.ui_theme || 'workbench');
   if (document.activeElement !== $('listen_transparency') && !pending.has('listen_transparency'))
     applyTransparency(s.options.listen_transparency || 12);
   for (const id of ['listen_text_color', 'listen_panel_color'])
     if (document.activeElement !== $(id) && !pending.has(id)) applyColor(id, s.options[id]);
   for (const id of TOGGLES) if (!pending.has(id)) applyToggle(id, s.options[id] || '0');
-  document.body.dataset.background = s.options.background_mode || 'frosted';
-  choose(
-    'background_mode',
-    [
-      { value: 'translucent', text: s.language === 'zh' ? '半透明底色' : 'Translucent' },
-      { value: 'frosted', text: s.language === 'zh' ? '磨砂底色' : 'Frosted surface' },
-      { value: 'opaque', text: s.language === 'zh' ? '不透明' : 'Opaque' },
-    ],
-    s.options.background_mode || 'frosted',
-  );
   choose(
     'close_action',
     [
@@ -764,6 +711,15 @@ function render(s) {
       { value: 'quit', text: s.language === 'zh' ? '彻底退出' : 'Quit' },
     ],
     s.options.close_action || 'ask',
+  );
+  choose(
+    'background_mode',
+    [
+      { value: 'translucent', text: s.language === 'zh' ? '半透明底色' : 'Translucent' },
+      { value: 'frosted', text: s.language === 'zh' ? '磨砂底色' : 'Frosted surface' },
+      { value: 'opaque', text: s.language === 'zh' ? '不透明' : 'Opaque' },
+    ],
+    s.options.background_mode || 'frosted',
   );
   choose(
     'microphone',
@@ -850,11 +806,7 @@ function render(s) {
     String(s.device),
   );
   choose('asr_engine', s.engines, s.options.asr_engine);
-  const readingLanguages = [
-    { value: 'English', text: t('English') },
-    { value: '中文', text: t('Chinese') },
-    '中英双语',
-  ];
+  const readingLanguages = ['English', '中文', '中英双语'];
   for (const id of ['caption', 'live-caption']) choose(id, ['原文', ...readingLanguages], s.caption);
   $('translate-now').hidden = s.caption !== '中英双语';
   for (const id of ['answer', 'live-answer']) choose(id, readingLanguages, s.answer);
@@ -876,26 +828,21 @@ function render(s) {
   $('dot').classList.toggle('on', s.listening);
   $('live-label').textContent = t(s.listening ? 'Listening' : 'Ready');
   $('pause').textContent = t(s.listening ? 'Pause' : 'Start transcription');
-  $('pause').dataset.icon = s.listening ? 'pause-fill' : 'play-fill';
+  $('pause').dataset.icon = s.listening ? 'pause' : 'play';
   document.body.dataset.listening = s.listening ? '1' : '0';
   document.body.dataset.busy = s.jobs.some((j) => !j.done) ? '1' : '0';
   document.body.dataset.notice = Date.now() > noticeUntil ? '0' : '1';
   $('prepare').disabled = s.preparing;
-  // The header already shows the idle or listening state; the status bar is for messages.
-  if (Date.now() > noticeUntil) {
-    const message = t(s.status);
-    $('status').textContent = message === $('live-label').textContent ? '' : message;
-  }
+  if (Date.now() > noticeUntil) $('status').textContent = s.status;
   $('model-badge').textContent = label(s.provider) + ' / ' + (s.model || 'Default');
-  const running = s.jobs.filter((j) => !j.done).length;
-  $('job-count').textContent = running ? running + (language === 'zh' ? ' 个回答进行中' : ' active answers') : '';
+  $('job-count').textContent =
+    s.jobs.filter((j) => !j.done).length + (language === 'zh' ? ' 个回答进行中' : ' active answers');
   $('usage').textContent = language === 'en' ? s.usage.replaceAll('本次', 'session') : s.usage;
   attachments('settings-attachments', s.images);
   attachments('live-attachments', s.images);
   textStream('transcript', s.transcript);
-  textStream('output', s.output);
+  textStream('output', window.answerText ? answerText(s) : s.output);
   $('pin').classList.toggle('selected', s.native.topmost);
-
   window.contextEditor?.render(s);
   window.meetingUI?.render(s);
   window.updatePanel?.render(s);
@@ -903,8 +850,13 @@ function render(s) {
   renderReadingLayout(s.options);
   renderPresets(s.options.listen_presets);
   renderHotkeys(s);
-  window.workbench?.render(s);
+  $('meter').classList.toggle('on', s.listening);
+  $('meter').dataset.level = s.listening ? String(s.level || 0) : '0';
+  renderKeys('answer-keys', s.hotkeys?.hotkey || '');
+  window.listenTools?.render(s);
   window.settingsTools?.render(s);
+  window.sessionPanel?.render(s);
+  window.settingsSearch?.refresh();
   if (s.navigation_request?.id && s.navigation_request.id !== lastNavigation) {
     lastNavigation = s.navigation_request.id;
     if (s.navigation_request.section === 'shortcuts') goToShortcuts();
@@ -964,7 +916,7 @@ async function poll() {
       else if (textChanged) {
         current = state;
         textStream('transcript', state.transcript);
-        textStream('output', state.output);
+        textStream('output', window.answerText ? answerText(state) : state.output);
       }
     }
     document.body.classList.remove('offline');
@@ -1063,19 +1015,10 @@ new MutationObserver(scheduleShape).observe(document.querySelector('.shell'), {
 });
 scheduleShape();
 
-// Match the reference's two independent columns rather than equal-height rows.
-const settingsGrid = document.querySelector('.settings-grid');
-for (const ids of [
-  ['models', 'audio', 'meeting-settings'],
-  ['context', 'preferences'],
-]) {
-  const column = document.createElement('div');
-  column.className = 'settings-column';
-  ids.forEach((id) => column.appendChild($(id)));
-  settingsGrid.appendChild(column);
-}
 const questionRow = $('question_mode').closest('label');
+const questionHint = $('audio').querySelector(':scope > .hint');
 $('context').insertBefore(questionRow, $('context').querySelector('.inline'));
+questionRow.after(questionHint);
 $('context').insertBefore($('instructions').closest('label'), $('context').querySelector('.inline'));
 view('settings');
 
@@ -1091,13 +1034,13 @@ notes.appendChild(document.querySelector('[data-action="save_context"]'));
 $('context').appendChild(notes);
 const usageCard = document.createElement('section');
 usageCard.className = 'card usage-card';
-usageCard.id = 'usage-settings';
+usageCard.id = 'usage-card';
 const usageTitle = document.createElement('h2');
 usageTitle.dataset.i = 'Observed usage';
 usageTitle.textContent = t('Observed usage');
 usageCard.appendChild(usageTitle);
 usageCard.appendChild(document.querySelector('.usage'));
-$('context').after(usageCard);
+$('models').after(usageCard);
 const preferencesDetails = document.createElement('details');
 const preferencesTitle = document.createElement('summary');
 preferencesTitle.dataset.i = 'Session preferences';
@@ -1109,45 +1052,7 @@ while ($('preferences').firstChild) preferencesDetails.appendChild($('preference
 preferencesDetails.appendChild($('answer_mode').closest('label'));
 $('preferences').appendChild(preferencesDetails);
 
-// Reuse the original controls and handlers; advanced settings get their own space.
-function settingsGroup(host, title, ids, open = false) {
-  const details = document.createElement('details');
-  details.className = 'settings-options';
-  details.open = open;
-  const summary = document.createElement('summary');
-  summary.dataset.i = title;
-  summary.textContent = t(title);
-  details.append(summary);
-  for (const id of ids) details.append($(id).closest('label'));
-  host.append(details);
-  return details;
-}
-settingsGroup($('models'), 'Model options', ['model', 'effort', 'thinking_policy', 'lm_base']);
-$('audio').append($('asr_pause').closest('label'), questionRow);
-$('context').append($('history').closest('label'));
-settingsGroup(preferencesDetails, 'Window appearance', ['background_mode', 'close_action'], true);
-settingsGroup(preferencesDetails, 'Generation options', [
-  'answer_mode',
-  'deadline',
-  'max_output',
-  'warm_context',
-  'speculate',
-  'incremental_context',
-]);
-const styleRow = document.createElement('label');
-styleRow.className = 'style-menu-row';
-const styleLabel = document.createElement('span');
-styleLabel.dataset.i = 'Interface style';
-styleLabel.textContent = t('Interface style');
-const liveStyle = document.createElement('select');
-liveStyle.id = 'live-ui-theme';
-liveStyle.setAttribute('aria-label', 'Interface style');
-styleRow.append(styleLabel, liveStyle);
-$('layout-menu').prepend(styleRow);
-liveStyle.onchange = () => {
-  applyTheme(liveStyle.value);
-  save('ui_theme', liveStyle.value);
-};
+$('key-field').after($('lm_base').closest('label')); // shown only for LM Studio
 
 const hotkeySection = document.createElement('section');
 hotkeySection.className = 'card';
@@ -1267,24 +1172,13 @@ hotkeySection.append(hotkeyEditStatus);
 $('preferences').after(hotkeySection);
 const hotkeyNav = document.querySelector('#settings [data-action="hotkeys"]');
 hotkeyNav.dataset.section = 'shortcuts';
-hotkeyNav.classList.add('side');
-document.querySelector('#settings .side-bottom').before(hotkeyNav);
 let hotkeyDraft = false,
   hotkeyBusy = false,
   lastNavigation = '';
 function goToShortcuts() {
   toggleMenu(null);
   view('settings');
-  if (document.body.dataset.theme === 'workbench') {
-    window.workbench?.selectSection('shortcuts');
-    return;
-  }
-  requestAnimationFrame(() => {
-    $('shortcuts').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    document
-      .querySelectorAll('[data-section]')
-      .forEach((el) => el.classList.toggle('active', el.dataset.section === 'shortcuts'));
-  });
+  showSection('shortcuts');
 }
 const hotkeyChecks = {};
 function checkHotkey(input) {
@@ -1324,6 +1218,20 @@ function hotkeyNotes(s) {
     $('hotkey-note-' + action).textContent = note;
     input.setAttribute('aria-invalid', note ? 'true' : 'false');
   }
+}
+// Shortcut keycaps, e.g. Ctrl+Alt+Space -> [Ctrl][Alt][Space].
+function renderKeys(id, value) {
+  const el = $(id);
+  if (el.dataset.keys === value) return;
+  el.dataset.keys = value;
+  el.hidden = !value;
+  el.replaceChildren(
+    ...value.split('+').map((part) => {
+      const key = document.createElement('span');
+      key.textContent = part;
+      return key;
+    }),
+  );
 }
 function renderHotkeys(s) {
   for (const input of document.querySelectorAll('[data-hotkey]')) {
@@ -1375,37 +1283,56 @@ $('hotkeys-save').onclick = async () => {
   }
 };
 
-// Bootstrap Icons are bundled locally; labels remain readable by screen readers.
+// Lucide icons are bundled locally; labels remain readable by screen readers.
 const iconRules = {
   // Scope to buttons: <body data-view> must never receive an icon or inline-flex.
-  'button[data-view="settings"]': 'gear',
+  'button[data-view="settings"]': 'settings',
   'button[data-view="listen"]': 'headphones',
-  '[data-section="models"]': 'cpu',
-  '[data-section="audio"]': 'mic',
-  '[data-section="context"]': 'folder2-open',
-  '[data-section="preferences"]': 'sliders',
-  '[data-section="meeting-settings"]': 'chat-square-text',
-  '[data-section="usage-settings"]': 'speedometer2',
-  '[data-action="hotkeys"]': 'keyboard',
-  '[data-action="speed"]': 'speedometer2',
-  '[data-action="prepare"]': 'play-fill',
-  '[data-action="answer"]': 'chat-square-text',
+  '[data-section="models"],#models h2': 'cpu',
+  '[data-section="audio"],#audio h2': 'mic',
+  '[data-section="meeting-settings"],#meeting-settings h2': 'users',
+  '[data-section="context"],#context h2': 'folder-open',
+  '[data-section="preferences"]': 'sliders-horizontal',
+  '[data-action="hotkeys"],#shortcuts h2': 'keyboard',
+  '#usage-settings h2': 'gauge',
+  '#text-answer-toggle': 'message-square-text',
+  '#translate-now': 'languages',
+  '[data-action="capture_screen"]': 'camera',
+  '[data-action="speed"]': 'gauge',
+  '[data-action="check_apis"]': 'zap',
+  '[data-action="prepare"]': 'play',
+  '[data-action="answer"]': 'message-square-text',
   '[data-action="capture"]': 'camera',
-  '[data-action="import"]': 'file-earmark-plus',
+  '[data-action="import"]': 'file-plus',
   '[data-action="analyze"]': 'search',
-  '[data-action="refresh"]': 'arrow-clockwise',
-  '[data-action="usage"]': 'speedometer2',
+  '[data-action="refresh"]': 'refresh-cw',
+  '[data-action="usage"],.usage-card h2': 'gauge',
   '[data-action="save_context"]': 'shield-check',
-  '[data-action="screenshots"],#context-toggle': 'folder2-open',
-  '[data-copy]': 'clipboard',
-  '[data-window="topmost"]': 'pin-angle',
-  '#more': 'three-dots',
-  '#layout-button': 'sliders',
-  '#layout-reset': 'arrow-clockwise',
-  '[data-native="close"],#context-close': 'x-lg',
-  '[data-native="minimize"]': 'dash',
+  '[data-action="screenshots"]': 'image',
+  '#context-toggle': 'panel-right',
+  '[data-copy]': 'copy',
+  '[data-window="topmost"]': 'pin',
+  '#more': 'ellipsis',
+  '#layout-button': 'sliders-horizontal',
+  '#layout-reset': 'rotate-ccw',
+  '[data-native="close"],#context-close': 'x',
+  '[data-native="minimize"]': 'minus',
   '[data-native="maximize"]': 'square',
-  '[data-action="cancel"]': 'x-lg',
+  '[data-action="cancel"]': 'circle-stop',
+  '.answer-panel [data-action="answer"]': 'refresh-cw',
+  '[data-font][data-step="-1"]': 'a-arrow-down',
+  '[data-font][data-step="1"]': 'a-arrow-up',
+  '[data-action="sessions"]': 'history',
+  '[data-action="edit_transcript"]': 'file-text',
+  '[data-action="edit_terms"]': 'languages',
+  '[data-action="export_session"]': 'save',
+  '[data-meeting="finish_recap"]': 'list-checks',
+  '[data-refine="shorten"]': 'minimize-2',
+  '[data-refine="example"]': 'lightbulb',
+  '[data-refine="code"]': 'code',
+  '[data-refine="followup"]': 'corner-down-right',
+  '.answer-panel h2': 'message-square-text',
+  '.transcript-panel h2': 'audio-lines',
 };
 for (const [selector, icon] of Object.entries(iconRules))
   document.querySelectorAll(selector).forEach((el) => (el.dataset.icon = icon));
@@ -1413,25 +1340,13 @@ document.querySelectorAll('[data-native],#context-close').forEach((el) => el.cla
 setLanguage(language);
 
 $('preferences').querySelector('details').open = true;
-
-const settingsScroller = document.querySelector('.settings-content');
-let settingsScrollFrame = 0;
-settingsScroller.addEventListener(
-  'scroll',
-  () => {
-    if (settingsScrollFrame || document.body.dataset.theme === 'workbench') return;
-    settingsScrollFrame = requestAnimationFrame(() => {
-      settingsScrollFrame = 0;
-      if (document.body.dataset.theme === 'workbench') return;
-      const top = settingsScroller.getBoundingClientRect().top + 90;
-      const links = [...document.querySelectorAll('button[data-section]')];
-      const active =
-        links.filter((link) => $(link.dataset.section).getBoundingClientRect().top <= top).at(-1) || links[0];
-      links.forEach((link) => link.classList.toggle('active', link === active));
-    });
-  },
-  { passive: true },
-);
+// Navigation is wired after every section exists, then the first one opens.
+window.openSettings = () => {
+  document
+    .querySelectorAll('.settings-page aside [data-section]')
+    .forEach((el) => (el.onclick = () => showSection(el.dataset.section)));
+  showSection('models');
+};
 
 // Drag the toolbar background and labels, never its interactive controls.
 document.addEventListener('mousedown', (event) => {
@@ -1442,14 +1357,31 @@ document.addEventListener('mousedown', (event) => {
   window.pywebview.api.drag().catch(() => {});
 });
 
+function applyBackground(mode) {
+  if (document.body.dataset.background === mode) return;
+  document.body.dataset.background = mode;
+  applyTransparency($('listen_transparency').value);
+}
 function applyTransparency(value) {
   const amount = Math.max(1, Math.min(99, Number(value) || 12));
   $('listen_transparency').value = amount;
   $('transparency-value').textContent = amount + '%';
-  document.documentElement.style.setProperty('--listen-alpha', String(1 - amount / 100));
+  // Every listening surface reads this one alpha: frosted follows the slider,
+  // translucent lets a fifth more of the desktop through, opaque ignores it.
+  const alpha = (1 - amount / 100) * (document.body.dataset.background === 'translucent' ? 0.8 : 1);
+  document.documentElement.style.setProperty(
+    '--listen-alpha',
+    document.body.dataset.background === 'opaque' ? '1' : String(Number(alpha.toFixed(4))),
+  );
   updateHalo();
 }
-$('listen_transparency').addEventListener('input', () => applyTransparency($('listen_transparency').value));
+$('listen_transparency').addEventListener('input', () => {
+  // Opaque panels ignore the slider, so moving it asks for see-through panels again.
+  if (document.body.dataset.background === 'opaque') {
+    applyBackground('frosted');
+    save('background_mode', 'frosted').catch(() => {});
+  } else applyTransparency($('listen_transparency').value);
+});
 let contextImageSignature = '';
 const contextImageCache = new Map();
 function mountContextImage(figure, item, url) {
@@ -1543,17 +1475,19 @@ function windowFrame() {
 function placeWindowResizeTargets() {
   const r = windowFrame();
   if (!Number.isFinite(r.left)) return;
-  for (const target of document.querySelectorAll('.window-resize-edge')) {
+  for (const target of document.querySelectorAll('.window-resize-edge:not(.resize-grip)')) {
     const edge = target.dataset.resizeEdge,
       corner = edge.includes('-'),
-      size = edge === 'bottom-right' ? 22 : corner ? 12 : 7;
+      size = corner ? 12 : 7;
     const width = corner ? size : edge === 'top' || edge === 'bottom' ? Math.max(0, r.right - r.left - 34) : size;
     const height = corner ? size : edge === 'left' || edge === 'right' ? Math.max(0, r.bottom - r.top - 24) : size;
     let x = edge.includes('right') ? r.right - width : edge === 'top' || edge === 'bottom' ? r.left + 12 : r.left;
     // Classic panels have their own width grips; keep window edges in the outer gutter.
-    if (document.body.dataset.theme === 'classic' && !corner) {
-      if (edge === 'left') x = Math.max(0, r.left - width);
-      if (edge === 'right') x = Math.min(innerWidth - width, r.right);
+    // On Listen the panels' own width grips sit just outside, so these stay narrow.
+    const side = document.body.dataset.view === 'listen' ? 4 : width;
+    if (!corner) {
+      if (edge === 'left') x = Math.max(0, r.left - side);
+      if (edge === 'right') x = Math.min(innerWidth - side, r.right);
     }
     const y = edge.includes('bottom') ? r.bottom - height : edge === 'left' || edge === 'right' ? r.top + 12 : r.top;
     Object.assign(target.style, {
@@ -1561,7 +1495,7 @@ function placeWindowResizeTargets() {
       top: y + 'px',
       right: 'auto',
       bottom: 'auto',
-      width: width + 'px',
+      width: (edge === 'left' || edge === 'right' ? side : width) + 'px',
       height: height + 'px',
     });
   }
@@ -1686,12 +1620,6 @@ const ANSWER_MIN = 150,
   WIDTH_MIN = 560;
 let layout = [0, 0, 0, 0, 0],
   splitting = null;
-let midnightSplit = 40;
-function applyMidnightSplit(value) {
-  midnightSplit = Math.max(25, Math.min(65, Number(value) || 40));
-  listenPage.style.setProperty('--midnight-columns', `${midnightSplit}fr 12px ${100 - midnightSplit}fr`);
-  placeSideGrips();
-}
 const sideGrips = panels.flatMap((panel, index) =>
   ['left', 'right'].map((edge) => {
     const grip = document.createElement('div');
@@ -1715,7 +1643,7 @@ function placeSideGrips() {
     const r = panels[grip.dataset.panel].getBoundingClientRect();
     grip.style.top = r.top + 'px';
     grip.style.height = r.height + 'px';
-    grip.style.left = (grip.dataset.edge === 'left' ? r.left : r.right - grip.offsetWidth) + 'px';
+    grip.style.left = (grip.dataset.edge === 'left' ? r.left - 16 : r.right + 4) + 'px';
   }
   scheduleShape();
 }
@@ -1743,19 +1671,11 @@ function applyLayout(...values) {
   const v = [...values, 0, 0, 0, 0, 0].slice(0, 5).map((x) => Math.round(Number(x) || 0));
   const maxWidth = listenPage.clientWidth;
   panels.forEach((panel, i) => {
-    if (midnightColumns() && i > 0) {
-      panel.style.width = '';
-      panel.style.alignSelf = 'stretch';
-      return;
-    }
     const w = v[2 + i];
-    const available =
-      midnightColumns() && i > 0 ? ((maxWidth - 12) * (i === 1 ? midnightSplit : 100 - midnightSplit)) / 100 : maxWidth;
-    const minimum = midnightColumns() && i > 0 ? 240 : WIDTH_MIN;
     if (w) {
-      v[2 + i] = Math.round(Math.min(available, Math.max(minimum, w)));
+      v[2 + i] = Math.max(WIDTH_MIN, Math.min(maxWidth, w));
       panel.style.width = v[2 + i] + 'px';
-      panel.style.alignSelf = midnightColumns() ? 'stretch' : 'center';
+      panel.style.alignSelf = 'center';
     } else {
       panel.style.width = '';
       panel.style.alignSelf = '';
@@ -1774,7 +1694,7 @@ function applyLayout(...values) {
     v[0] = Math.max(TOOLBAR_RANGE[0], Math.min(TOOLBAR_RANGE[1], v[0]));
     toolbar.style.minHeight = toolbar.style.height = v[0] + 'px';
   } else toolbar.style.minHeight = toolbar.style.height = '';
-  if (v[1] && !midnightColumns()) {
+  if (v[1]) {
     const splitters = [...listenPage.querySelectorAll(':scope>.splitter')].reduce(
       (sum, el) => sum + el.offsetHeight,
       0,
@@ -1783,8 +1703,6 @@ function applyLayout(...values) {
     v[1] = Math.max(TRANSCRIPT_MIN, Math.min(Math.max(TRANSCRIPT_MIN, room), v[1]));
     transcriptPanel.style.flex = '0 0 ' + v[1] + 'px';
   } else transcriptPanel.style.flex = '';
-  const divider = document.querySelector('.splitter[data-split="transcript"]');
-  divider.setAttribute('aria-orientation', midnightColumns() ? 'vertical' : 'horizontal');
   layout = v;
   placeSideGrips();
   return layout;
@@ -1794,22 +1712,11 @@ function saveLayout() {
 }
 function startSplit(el, event) {
   if (event.button !== 0) return;
-  if (midnightColumns() && el.dataset.panel !== undefined && Number(el.dataset.panel) > 0) {
-    const outside =
-      (el.dataset.panel === '1' && el.dataset.edge === 'left') ||
-      (el.dataset.panel === '2' && el.dataset.edge === 'right');
-    if (outside) {
-      startWindowResize(event, el.dataset.edge, el);
-      return;
-    }
-  }
   const panel = el.dataset.panel;
   splitting = {
     id: event.pointerId,
     x: event.clientX,
     y: event.clientY,
-    split: midnightSplit,
-    total: listenPage.clientWidth - 12,
     heights: [toolbar.offsetHeight, transcriptPanel.offsetHeight],
     width: panel === undefined ? 0 : panels[panel].offsetWidth,
   };
@@ -1818,10 +1725,6 @@ function startSplit(el, event) {
   event.preventDefault();
 }
 function moveSplit(el, dx, dy, start) {
-  if (midnightColumns() && (el.dataset.split === 'transcript' || Number(el.dataset.panel) > 0)) {
-    applyMidnightSplit(start.split + (dx / start.total) * 100);
-    return;
-  }
   const next = [...layout];
   if (el.dataset.edge) {
     // A centered panel grows on both sides, so one edge moves twice as far.
@@ -1837,13 +1740,9 @@ function stopSplit(el, event) {
   splitting = null;
   el.classList.remove('dragging');
   if (el.hasPointerCapture(event.pointerId)) el.releasePointerCapture(event.pointerId);
-  if (midnightColumns() && (el.dataset.split === 'transcript' || Number(el.dataset.panel) > 0))
-    save('midnight_split', String(Math.round(midnightSplit)));
-  else saveLayout();
+  saveLayout();
 }
 const now = (el) => ({
-  split: midnightSplit,
-  total: listenPage.clientWidth - 12,
   heights: [toolbar.offsetHeight, transcriptPanel.offsetHeight],
   width: el.dataset.panel === undefined ? 0 : panels[el.dataset.panel].offsetWidth,
 });
@@ -1856,14 +1755,6 @@ for (const el of [...document.querySelectorAll('.splitter'), ...sideGrips]) {
   for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
     el.addEventListener(name, (event) => stopSplit(el, event));
   el.addEventListener('keydown', (event) => {
-    if (midnightColumns() && (el.dataset.split === 'transcript' || Number(el.dataset.panel) > 0)) {
-      const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-      if (!step) return;
-      event.preventDefault();
-      applyMidnightSplit(midnightSplit + step);
-      save('midnight_split', String(Math.round(midnightSplit)));
-      return;
-    }
     const step = (el.dataset.edge ? { ArrowLeft: -10, ArrowRight: 10 } : { ArrowUp: -10, ArrowDown: 10 })[event.key];
     if (!step) return;
     event.preventDefault();
@@ -1873,11 +1764,6 @@ for (const el of [...document.querySelectorAll('.splitter'), ...sideGrips]) {
   });
   // Double-click a side grip to reset that panel's width; a bar resets the heights.
   el.addEventListener('dblclick', () => {
-    if (midnightColumns() && (el.dataset.split === 'transcript' || Number(el.dataset.panel) > 0)) {
-      applyMidnightSplit(40);
-      save('midnight_split', '40');
-      return;
-    }
     const next = [...layout];
     if (el.dataset.edge) next[2 + Number(el.dataset.panel)] = 0;
     else next[0] = next[1] = 0;
@@ -1890,8 +1776,6 @@ new ResizeObserver(placeSideGrips).observe(listenPage);
 new MutationObserver(placeSideGrips).observe(document.body, { attributes: true, attributeFilter: ['data-view'] });
 function renderReadingLayout(options) {
   for (const key of ['transcript_font_size', 'answer_font_size']) if (!pending.has(key)) applyFont(key, options[key]);
-  if (!splitting && !pending.has('midnight_split') && Number(options.midnight_split || 40) !== midnightSplit)
-    applyMidnightSplit(options.midnight_split);
   if (splitting || pending.has('listen_layout') || document.body.dataset.view !== 'listen') return;
   let saved = String(options.listen_layout || '')
     .split(',')
@@ -1904,26 +1788,10 @@ function renderReadingLayout(options) {
 
 // Listening text and panel colors. The outline behind text uses the opposite
 // brightness of the text and grows as panels become more see-through.
-const COLOR_DEFAULTS = { listen_text_color: '#ffffff', listen_panel_color: '#213953' };
+const COLOR_DEFAULTS = { listen_text_color: '#ffffff', listen_panel_color: '#18181b' };
 const hexRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 function applyColor(id, value) {
-  let hex = /^#[0-9a-f]{6}$/i.test(value || '') ? value.toLowerCase() : COLOR_DEFAULTS[id];
-  const follow = (pending.get('listen_theme_colors') ?? current?.options?.listen_theme_colors ?? '1') === '1';
-  if (follow) {
-    const light = document.body.dataset.theme === 'workbench' && document.body.dataset.palette !== 'dark';
-    hex =
-      id === 'listen_text_color'
-        ? light
-          ? '#1f1e1c'
-          : document.body.dataset.theme === 'classic'
-            ? '#ffffff'
-            : '#ecebe7'
-        : light
-          ? '#fbfaf8'
-          : document.body.dataset.theme === 'classic'
-            ? '#213953'
-            : '#1b1b1a';
-  }
+  const hex = /^#[0-9a-f]{6}$/i.test(value || '') ? value.toLowerCase() : COLOR_DEFAULTS[id];
   $(id).value = hex;
   const root = document.documentElement.style;
   if (id === 'listen_text_color') root.setProperty('--listen-text', hex);
@@ -1937,7 +1805,7 @@ function updateHalo() {
   const strength = (0.25 + 0.65 * Math.min(1, see * 1.3)).toFixed(2);
   const halo = light ? `rgba(0,0,0,${strength})` : `rgba(255,255,255,${strength})`;
   document.documentElement.style.setProperty('--listen-halo', halo);
-  // The outline is optional: off by default, switched in the More menu.
+  // The outline is optional: off by default.
   document.documentElement.style.setProperty(
     '--listen-shadow',
     document.body.dataset.textOutline === '1' ? `0 0 1px ${halo},0 0 2px ${halo},0 0 7px ${halo}` : 'none',
@@ -1964,11 +1832,7 @@ document.querySelectorAll('[data-toggle]').forEach(
     }),
 );
 for (const id of ['listen_text_color', 'listen_panel_color'])
-  $(id).addEventListener('input', () => {
-    pending.set('listen_theme_colors', '0');
-    save('listen_theme_colors', '0');
-    applyColor(id, $(id).value);
-  });
+  $(id).addEventListener('input', () => applyColor(id, $(id).value));
 // Double-click a color swatch to restore its default.
 for (const id of ['listen_text_color', 'listen_panel_color'])
   $(id)
@@ -1983,11 +1847,11 @@ for (const id of ['listen_text_color', 'listen_panel_color'])
 // leaves out fall back to the defaults, so "Default" doubles as a full reset.
 const LAYOUT_DEFAULTS = {
   listen_transparency: '12',
-  transcript_font_size: '18',
+  transcript_font_size: '21',
   answer_font_size: '21',
   listen_layout: '',
   listen_text_color: '#ffffff',
-  listen_panel_color: '#213953',
+  listen_panel_color: '#18181b',
   listen_text_bold: '0',
   listen_text_outline: '0',
 };
@@ -2033,9 +1897,6 @@ function currentLook() {
 }
 async function applyLook(values) {
   const look = { ...LAYOUT_DEFAULTS, ...values };
-  // Explicit colors in existing presets remain authoritative; Default follows the theme.
-  look.listen_theme_colors = values.listen_panel_color || values.listen_text_color ? '0' : '1';
-  pending.set('listen_theme_colors', look.listen_theme_colors);
   applyTransparency(look.listen_transparency);
   applyColor('listen_text_color', look.listen_text_color);
   applyColor('listen_panel_color', look.listen_panel_color);
@@ -2045,12 +1906,7 @@ async function applyLook(values) {
     .split(',')
     .map(Number);
   applyLayout(...(sizes.length === 3 ? [sizes[0], sizes[1], sizes[2], sizes[2], sizes[2]] : sizes));
-  for (const [key, value] of Object.entries(look)) pending.set(key, value);
-  try {
-    await command('settings', { values: look });
-  } finally {
-    setTimeout(() => Object.keys(look).forEach((key) => pending.delete(key)), 500);
-  }
+  await saveAll(look);
 }
 function savePresets(list) {
   return save('listen_presets', list.length ? JSON.stringify(list) : '');
@@ -2123,9 +1979,5 @@ $('preset-form').addEventListener('submit', async (event) => {
 });
 $('layout-reset').onclick = () => {
   applyLook({});
-  if (darkWorkspace()) {
-    applyMidnightSplit(40);
-    save('midnight_split', '40');
-  }
   toggleMenu(null);
 };

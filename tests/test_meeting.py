@@ -89,7 +89,7 @@ class AudioTests(unittest.TestCase):
         self.assertEqual(speakers.identify('电脑', pcm, 16000), 'Speaker 1')
         self.assertEqual(speakers.identify('电脑', pcm, 16000), 'Speaker 1')
         self.assertEqual(speakers.identify('电脑', pcm, 16000), 'Speaker 2')
-        self.assertEqual(speakers.identify('麦克风', pcm, 16000), 'Speaker 3')
+        self.assertEqual(speakers.identify('麦克风', pcm, 16000), 'Speaker 1')
 
     def test_stream_records_keep_source_and_speaker_and_model_failure_keeps_transcription(self):
         from test_streaming import FakeRecognizer
@@ -236,6 +236,8 @@ class MeetingIntegrationTests(unittest.TestCase):
             self.assertEqual(ask.call_count, 1)
 
     def test_restore_resets_paid_triggers_and_preserves_existing_labels(self):
+        from test_streaming import FakeRecognizer
+
         ui = self.ui
         ui.advanced['speaker_labels'].set('1')
         ui.auto_answers.offer(dict(sequence=1, body='How does hashing work?', ok=True), 'questions')
@@ -250,7 +252,11 @@ class MeetingIntegrationTests(unittest.TestCase):
                 ok=True,
             )
         }
-        with patch('meeting_audio.LocalSpeakers') as factory:
+        # Restoration policy does not depend on real ASR model startup time.
+        with (
+            patch('meeting_audio.LocalSpeakers') as factory,
+            patch('streaming_asr.load_recognizer', return_value=FakeRecognizer()),
+        ):
             ui.restore_payload(payload)
             ui.live.feed('电脑', b'\x00\x10' * 1200)
             target = ui.live.flush()
@@ -262,9 +268,36 @@ class MeetingIntegrationTests(unittest.TestCase):
                 ui.live.snapshot(target, cancel)
             finally:
                 timer.cancel()
-            factory.assert_called_once_with(ui.live.root, 6)
+            factory.assert_called_once_with(ui.live.root, {'电脑': 6})
         self.assertIsNone(ui.auto_answers.pending)
         self.assertEqual(ui.live.records[0]['speaker'], 'Speaker 5')
+
+    def test_speaker_labels_follow_the_interface_language_only_on_screen(self):
+        from live_transcription import join_records
+
+        ui = self.ui
+        ui.caption_language.set('原文')
+        records = [
+            dict(
+                sequence=i,
+                source=source,
+                speaker='Speaker 1',
+                body='see · Speaker 2]',
+                text=f'[12:00:00 {source} · Speaker 1]\nsee · Speaker 2]',
+                ok=True,
+            )
+            for i, source in enumerate(('电脑', '麦克风'), 1)
+        ]
+        text = join_records(records)
+        for live in (records, []):  # live segments, then a restored plain-text transcript
+            ui.live.records = live
+            ui.locale.language = 'zh'
+            shown = ui.captions.transcript(text)
+            self.assertIn('[12:00:00 电脑 · 说话人1]\nsee · Speaker 2]', shown)
+            self.assertIn('[12:00:00 麦克风 · 说话人1]\n', shown)
+            ui.locale.language = 'en'
+            self.assertIn('[12:00:00 Microphone · Speaker 1]\n', ui.captions.transcript(text))
+        self.assertIn('Speaker 1', records[0]['text'])
 
     def test_request_specific_instruction_is_snapshotted_without_global_mutation(self):
         ui = self.ui

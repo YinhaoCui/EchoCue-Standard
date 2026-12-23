@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Replace the Light, Dark and Classic styles with one interface: floating dark panels, one settings section at a time, and the transcript above the answer.
+- Make the window transparent between and behind the panels, so transparency, background and blur settings take effect. Clicks between panels reach the window below.
+- Search settings by name, option or description, in English or Chinese, from the top of the Settings sidebar.
+- Number speakers separately for system audio and the microphone, each from 1. Transcript lines show their audio source, and the Chinese interface translates the label. Saved labels keep their numbers.
+- Open session history, transcript editing, vocabulary and export inside the main window instead of separate windows. Exports are saved to the Downloads folder. Any transcript segment can now be edited, not only the latest.
+- Show an input level meter while transcribing, and the Answer shortcut on its button.
+- Apply background, transparency and color choices at once and hold them until the app confirms, so a busy moment no longer puts the old look back.
+- Make all three background choices visible on Listen, where they looked the same. Moving the transparency slider leaves opaque mode. The background choice is also kept when API keys are not remembered.
+
 ## 1.0.8
 
 - Check GitHub for a newer release from Settings → Preferences → Updates, download it, and restart to install it. Checking at start-up is off by default.

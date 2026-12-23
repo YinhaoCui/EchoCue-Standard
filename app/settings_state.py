@@ -11,34 +11,16 @@ from meeting_assistance import DEFAULTS as MEETING_DEFAULTS, OPTIONS as MEETING_
 from streaming_asr import ASR_MODELS, DEFAULT_ASR
 
 PRESENTATION_DEFAULTS = {
-    'ui_theme': 'workbench',
-    'midnight_split': '40',
-    'listen_frost': '35',
-    'listen_theme_colors': '1',
+    'listen_frost': '0',
 }
 
 
 def presentation_value(key, value):
     """Validate non-secret interface choices shared by loading and the web bridge."""
-    if key == 'ui_theme':
-        if value == 'midnight':  # retired style: same layout as the light theme
-            return 'workbench'
-        if value not in ('classic', 'midnight', 'cosmic', 'workbench'):
-            raise ValueError('Unknown interface style')
-        return value
     if key == 'listen_frost':
         value = int(value)
         if not 0 <= value <= 100:
             raise ValueError('Frost must be between 0 and 100')
-        return str(value)
-    if key == 'listen_theme_colors':
-        if value not in ('0', '1'):
-            raise ValueError('Theme colors must be on or off')
-        return value
-    if key == 'midnight_split':
-        value = int(value)
-        if not 25 <= value <= 65:
-            raise ValueError('Transcript width must be between 25 and 65 percent')
         return str(value)
     raise ValueError('Unknown presentation setting')
 
@@ -67,11 +49,11 @@ DEFAULT_OPTIONS = {
     'close_action': 'ask',  # ask, tray or quit
     'check_updates': '0',
     'listen_transparency': '12',
-    'transcript_font_size': '18',  # the answer leads; the transcript is context
+    'transcript_font_size': '21',
     'answer_font_size': '21',
     'listen_layout': '',
     'listen_text_color': '#ffffff',
-    'listen_panel_color': '#213953',
+    'listen_panel_color': '#18181b',
     'listen_text_bold': '0',
     'listen_text_outline': '0',
     'listen_presets': '',
@@ -88,7 +70,13 @@ LAYOUT_KEYS = (
     'listen_text_bold',
     'listen_text_outline',
 )
-SAVED_LAYOUT_KEYS = LAYOUT_KEYS + ('listen_presets', 'close_action', 'check_updates', *PRESENTATION_DEFAULTS)
+SAVED_LAYOUT_KEYS = LAYOUT_KEYS + (
+    'listen_presets',
+    'background_mode',
+    'close_action',
+    'check_updates',
+    *PRESENTATION_DEFAULTS,
+)
 
 
 class SettingsState:
@@ -136,6 +124,8 @@ class SettingsState:
             options[key] = option_values.normalize(key, options.get(key, DEFAULT_OPTIONS[key]))
         if options.get('content_policy') != 'unrestricted':
             options.update(deadline=option_values.UNLIMITED, max_output=option_values.SERVICE_DEFAULT)
+        if options.get('listen_panel_color') == '#213953':  # the old navy default
+            options['listen_panel_color'] = DEFAULT_OPTIONS['listen_panel_color']
         if options.get('asr_engine') not in ASR_MODELS:
             options['asr_engine'] = DEFAULT_ASR
         options['spare_session'] = option_values.OFF

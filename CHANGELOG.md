@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.10
+
+- Always show the folder page in Setup, including when updating. Choosing another folder moves the app there and removes the old copy; settings and sessions are kept.
+- When EchoCue Standard is open, Setup asks by name before closing it, instead of listing its bundled runtime as "Python".
+- Show EchoCue Standard instead of Python in the taskbar menu, and make a pinned button start the app.
+
 ## 1.0.9
 
 - Replace the Light, Dark and Classic styles with one interface: floating dark panels, one settings section at a time, and the transcript above the answer.

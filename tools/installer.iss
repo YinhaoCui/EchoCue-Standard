@@ -28,6 +28,8 @@ AppPublisher=EchoCue
 AppVerName={#ProductName} {#AppVersion}
 DefaultDirName={localappdata}\Programs\{#ProductName}
 DefaultGroupName={#ProductName}
+; By default Setup skips this page when it finds an earlier installation.
+DisableDirPage=no
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
@@ -65,6 +67,66 @@ Name: "{group}\Uninstall EchoCue"; Filename: "{uninstallexe}"
 Filename: "{app}\EchoCue.exe"; Description: "{cm:LaunchProgram,{#ProductName}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+const
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#ProductId}_is1';
+  ERROR_MORE_DATA = 234;
+  RmForceShutdown = 1;
+
+function RmStartSession(var Session: DWORD; Flags: DWORD; Key: String): DWORD;
+  external 'RmStartSession@rstrtmgr.dll stdcall';
+function RmRegisterResources(Session: DWORD; FileCount: UINT; Files: TArrayOfString;
+  AppCount: UINT; Apps: DWORD; ServiceCount: UINT; Services: DWORD): DWORD;
+  external 'RmRegisterResources@rstrtmgr.dll stdcall';
+function RmGetList(Session: DWORD; var Needed, Count: UINT; Apps: DWORD; var Reasons: DWORD): DWORD;
+  external 'RmGetList@rstrtmgr.dll stdcall';
+function RmShutdown(Session: DWORD; Flags: DWORD; Status: DWORD): DWORD;
+  external 'RmShutdown@rstrtmgr.dll stdcall';
+function RmEndSession(Session: DWORD): DWORD;
+  external 'RmEndSession@rstrtmgr.dll stdcall';
+
+// EchoCue runs on its bundled Python, so Setup's own list of open programs would call it "Python".
+// Ask by name instead, and let Windows close it the way it does at sign-out.
+function CloseRunningApp(Folder: String): String;
+var
+  Session, Reasons: DWORD;
+  Needed, Count: UINT;
+  Files: TArrayOfString;
+begin
+  Result := '';
+  SetArrayLength(Files, 1);
+  Files[0] := AddBackslash(Folder) + '_internal\runtime\python\pythonw.exe';
+  if not FileExists(Files[0]) then Exit;
+  if RmStartSession(Session, 0, StringOfChar(#0, 33)) <> 0 then Exit;
+  try
+    Count := 0;
+    if RmRegisterResources(Session, 1, Files, 0, 0, 0, 0) <> 0 then Exit;
+    if RmGetList(Session, Needed, Count, 0, Reasons) <> ERROR_MORE_DATA then Exit;
+    if SuppressibleMsgBox('{#ProductName} is running. Setup will close it and continue.',
+        mbInformation, MB_OKCANCEL, IDOK) <> IDOK then
+      Result := '{#ProductName} is still running. Close it, then run Setup again.'
+    else if RmShutdown(Session, RmForceShutdown, 0) <> 0 then
+      Result := '{#ProductName} could not be closed. Quit it from the tray icon, then run Setup again.';
+  finally
+    RmEndSession(Session);
+  end;
+end;
+
+// Installing to another folder moves the app: remove the old copy first, because both share
+// one uninstall entry and the same shortcuts. Settings and sessions are stored elsewhere.
+function RemoveOldCopy(Folder: String): String;
+var
+  Uninstaller: String;
+  ExitCode: Integer;
+begin
+  Result := '';
+  if not RegQueryStringValue(HKCU, UninstallKey, 'UninstallString', Uninstaller) then Exit;
+  Uninstaller := RemoveQuotes(Uninstaller);
+  if not FileExists(Uninstaller) then Exit;
+  if not Exec(Uninstaller, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, ExitCode)
+      or (ExitCode <> 0) then
+    Result := 'The copy in ' + Folder + ' could not be removed. Uninstall it from Windows Settings, then run Setup again.';
+end;
+
 function HasWebView2At(RootKey: Integer): Boolean;
 var
   Keys: TArrayOfString;
@@ -87,8 +149,17 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ExitCode: Integer;
+  Target, Previous: String;
 begin
-  Result := '';
+  Target := RemoveBackslashUnlessRoot(ExpandConstant('{app}'));
+  if not RegQueryStringValue(HKCU, UninstallKey, 'Inno Setup: App Path', Previous) then Previous := Target;
+  Previous := RemoveBackslashUnlessRoot(Previous);
+  Result := CloseRunningApp(Previous);
+  if (Result = '') and (CompareText(Previous, Target) <> 0) then begin
+    Result := CloseRunningApp(Target);
+    if Result = '' then Result := RemoveOldCopy(Previous);
+  end;
+  if Result <> '' then Exit;
   if HasWebView2At(HKCU32) or HasWebView2At(HKLM32) then Exit;
   ExtractTemporaryFile('MicrosoftEdgeWebview2Setup.exe');
   if not Exec(ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe'), '/silent /install',

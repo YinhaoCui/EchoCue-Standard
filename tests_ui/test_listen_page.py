@@ -92,6 +92,7 @@ class FakeBridge:
 
         self.state, self.commands, self.lock = fixture_state(), [], threading.Lock()
         self.state['options']['ui_theme'] = theme
+        self.panels, self.panel_answers = {}, {}
         self.feed = StateFeed()
         self.publish()
         bridge = self
@@ -114,6 +115,8 @@ class FakeBridge:
                 if self.path.split('?', 1)[0] == '/state':
                     bridge.reads += 1
                     return self.reply(200, bridge.feed.read(**state_query(self.path)))
+                if self.path.startswith('/panel/'):
+                    return self.reply(200, bridge.panels.pop(self.path[len('/panel/') :]))
                 name = {
                     '/': 'index.html',
                     '/app.js': 'app.js',
@@ -123,6 +126,7 @@ class FakeBridge:
                     '/popups.js': 'popups.js',
                     '/updates.js': 'updates.js',
                     '/settings_search.js': 'settings_search.js',
+                    '/session_panel.js': 'session_panel.js',
                     '/style.css': 'style.css',
                 }.get(self.path)
                 if self.path == '/workbench.js':
@@ -141,6 +145,10 @@ class FakeBridge:
                 data = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
                 with bridge.lock:
                     bridge.commands.append(data)
+                    if data.get('action') == 'panel':
+                        answer = bridge.panel_answers.get(data['op'], dict(ok=True, result=None))
+                        bridge.panels[data['id']] = json.dumps(answer).encode()
+                        bridge.state['panel_result'] = data['id']
                     if data.get('action') == 'check_hotkey':
                         # Stands in for a shortcut another program holds.
                         bridge.state['hotkey_check'] = dict(id=data['id'], taken=data.get('value') == 'Ctrl+Alt+F12')

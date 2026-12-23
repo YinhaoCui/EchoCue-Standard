@@ -49,7 +49,6 @@ class InlineDiagnosticsTests(unittest.TestCase):
         self.assertEqual(self.ui.model.get(), 'main-local')
         self.assertEqual(self.ui.provider.get(), 'LM Studio')
         self.assertEqual(self.ui.token_ledger.record.call_count, 1)
-        self.assertIsNone(self.ui.speed_window)
 
     def test_cancel_and_invalid_selection_do_not_start_a_request(self):
         bridge = self.bridge()
@@ -78,7 +77,6 @@ class InlineDiagnosticsTests(unittest.TestCase):
 
         with (
             patch('tkinter.Toplevel', side_effect=AssertionError('Unexpected window')),
-            patch.object(a.messagebox, 'showinfo', side_effect=AssertionError('Unexpected report window')),
             patch.object(a, 'list_provider_models', side_effect=catalog),
         ):
             self.bridge().command({'action': 'check_apis'})
@@ -96,7 +94,7 @@ class InlineDiagnosticsTests(unittest.TestCase):
         with (
             patch.object(self.ui, 'refresh_codex_quota') as quota,
             patch.object(self.ui, 'refresh_deepseek_balance') as balance,
-            patch.object(self.ui, 'show_usage', side_effect=AssertionError('Unexpected window')),
+            patch('tkinter.Toplevel', side_effect=AssertionError('Unexpected window')),
         ):
             self.bridge().command({'action': 'usage'})
             self.bridge().command({'action': 'refresh_balance', 'provider': 'Kimi'})

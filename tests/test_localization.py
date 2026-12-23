@@ -99,12 +99,12 @@ class EnglishAppTests(unittest.TestCase):
         self.assertEqual(a.save_settings.call_args.args[1]['ui_language'], 'zh')
         self.assertNotIn('apis', a.save_settings.call_args.args[1])
 
-    def test_lazy_panels_use_selected_language(self):
-        self.ui.mic.audio.get_device_count.return_value = 0
-        self.ui.show_speed_test()
-        self.assertEqual(self.ui.speed_window.title(), 'Coding speed test')
+    def test_speed_status_uses_selected_language(self):
+        self.ui.inline_speed_command('speed', {})
+        self.ui.speed_status.set('请先选择回答模型。')
+        self.assertNotRegex(self.ui.inline_speed_state()['status'], '[一-龥]')
         self.ui.change_ui_language('zh')
-        self.assertEqual(self.ui.speed_window.title(), 'Coding 回答测速')
+        self.assertEqual(self.ui.inline_speed_state()['status'], '请先选择回答模型。')
 
     def test_language_switch_during_streaming_keeps_answer_and_request(self):
         self.ui.provider.set('LM Studio')

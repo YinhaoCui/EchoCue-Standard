@@ -13,7 +13,6 @@ import queue
 import threading
 import time
 import tkinter as tk
-from tkinter import messagebox
 import uuid
 from session_support import Cancelled, streaming_events, local_base, cli_answer
 from account_support import load_settings, save_settings, UsageLedger, read_codex_account, format_codex_account
@@ -283,10 +282,6 @@ class App(
         elif not self.follow_live:
             self.select_transcript()
         self.schedule_save()
-        if getattr(self, 'quota_window', None) is not None and self.quota_window.winfo_exists():
-            self.render_usage()
-        if getattr(self, 'speed_window', None) is not None and self.speed_window.winfo_exists():
-            self.render_speed_results()
 
     def content_language(self, kind):
         variable = self.caption_language if kind == 'caption' else self.answer_language
@@ -344,7 +339,7 @@ class App(
             return False
         return True
 
-    def check_gemini(self, probe=False, all_keys=False, inline=False):
+    def check_gemini(self, probe=False, all_keys=False):
         if self.check_busy:
             return
         key, model = self.key.get().strip(), self.model.get().strip()
@@ -362,8 +357,7 @@ class App(
         revision = self.check_revision
         self.check_busy = True
         self.key_status.set('正在测试所选模型…' if probe else '正在检测接口…')
-        if inline:
-            self.inline_api_report = '正在检测接口…'
+        self.inline_api_report = '正在检测接口…'
         base = self.advanced['lm_base'].get()
 
         def check():
@@ -424,10 +418,7 @@ class App(
                     results.append(name + '：检测未通过，' + app_log.redact(exc, secret))
             message = '\n'.join(results)
             self.events.put(('key_check', (revision, message)))
-            if inline:
-                self.events.put(('inline_check_report', message))
-            elif all_keys:
-                self.events.put(('all_check_report', (revision, message)))
+            self.events.put(('inline_check_report', message))
 
         threading.Thread(target=check, daemon=True).start()
 
@@ -764,14 +755,9 @@ class App(
                 self.key_status.set(message)
         elif kind == 'inline_check_report':
             self.inline_api_report = text
-        elif kind == 'all_check_report':
-            revision, message = text
-            if revision == self.check_revision:
-                messagebox.showinfo('全部 API 检测结果', message + '\n\nCodex 使用本机登录，不在 API Key 检测范围内。')
         elif kind == 'codex_quota':
             self.quota_busy = False
             self.codex_quota_text = text
-            self.render_usage()
         elif kind == 'codex_capabilities':
             self.codex_capabilities = {
                 item['model']: [
@@ -792,9 +778,8 @@ class App(
             provider, result = text
             self.balance_busy.discard(provider)
             setattr(self, 'deepseek_balance_text' if provider == 'DeepSeek' else 'kimi_balance_text', result)
-            self.render_usage()
         elif kind == 'usage_updated':
-            self.render_usage()
+            pass  # the next state snapshot reads the ledger
         elif kind == 'usage_save_error':
             self.save_status.set(text)
 

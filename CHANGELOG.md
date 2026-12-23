@@ -4,6 +4,7 @@
 
 - Search settings by name, option or description, in English or Chinese, from the top of the Settings sidebar.
 - Number speakers separately for system audio and the microphone, each from 1. Numbered lines in the transcript show their audio source, and the Chinese interface translates the label. Saved labels keep their numbers.
+- Open session history, transcript editing, vocabulary and export inside the main window instead of separate windows. Exports are saved to the Downloads folder. Any transcript segment can now be edited, not only the latest.
 - Show an input level meter while transcribing, and the Answer shortcut on its button when there is room.
 - Apply background, transparency and color choices at once and hold them until the app confirms, so a busy moment no longer puts the old look back.
 - Make all three background choices visible on Listen, where they looked the same. Moving the transparency slider leaves opaque mode. The background choice is also kept when API keys are not remembered.

@@ -942,6 +942,7 @@ function render(s) {
   renderKeys('answer-keys', s.hotkeys?.hotkey || '');
   window.workbench?.render(s);
   window.settingsTools?.render(s);
+  window.sessionPanel?.render(s);
   window.settingsSearch?.refresh();
   if (s.navigation_request?.id && s.navigation_request.id !== lastNavigation) {
     lastNavigation = s.navigation_request.id;

@@ -175,6 +175,7 @@ class GlassBridge:
         self.feed = StateFeed()
         self.updates = updates.Updater()
         self.image_data = {}
+        self.panel_data, self.panel_result = {}, ''
         self.window_state = dict(
             topmost=False,
             background=app.advanced['background_mode'].get(),
@@ -234,6 +235,10 @@ class GlassBridge:
                     except ValueError:
                         self.reply(404, b'{}')
                     return
+                if self.path.startswith('/panel/'):
+                    data = bridge.panel_data.get(self.path[len('/panel/') :]) if self.authorized() else None
+                    self.reply(200 if data else 404, data or b'{}')
+                    return
                 if self.path.split('?', 1)[0] == '/state':
                     if not self.authorized():
                         self.reply(403, b'{}')
@@ -278,6 +283,7 @@ class GlassBridge:
             '/popups.js': 'popups.js',
             '/updates.js': 'updates.js',
             '/settings_search.js': 'settings_search.js',
+            '/session_panel.js': 'session_panel.js',
             '/style.css': 'style.css',
             '/workbench.js': 'workbench.js',
             '/settings_tools.js': 'settings_tools.js',
@@ -362,6 +368,8 @@ class GlassBridge:
             ],
             listening=bool(a.capture.active() or a.mic.active()),
             preparing=getattr(a, 'preparing_listen', False),
+            panel_result=self.panel_result,
+            cli_catalog=getattr(a, 'cli_catalog_text', '') if cli else '',
             status=a.locale.t(a.status.get()),
             transcript=a.transcript_view,
             output=a.output_text,
@@ -636,11 +644,13 @@ class GlassBridge:
         elif action == 'cancel_job':
             a.cancel_job(int(data['id']))
         elif action == 'check_apis':
-            a.check_gemini(all_keys=True, inline=True)
+            a.check_gemini(all_keys=True)
         elif action in ('speed', 'speed_select', 'speed_start', 'speed_refresh', 'speed_cancel'):
             a.inline_speed_command(action, data)
-        elif action in ('edit_transcript', 'edit_terms', 'export_session', 'clear_context'):
-            getattr(a, action)()
+        elif action == 'panel':
+            self.panel(data)
+        elif action == 'clear_context':
+            a.clear_context()
         elif action == 'capture':
             a.capture_screenshot()
         elif action == 'capture_screen':
@@ -704,8 +714,6 @@ class GlassBridge:
             if data.get('provider') not in pages:
                 raise ValueError('Invalid usage provider')
             webbrowser.open(pages[data['provider']])
-        elif action in ('sessions', 'screenshots'):
-            getattr(a, dict(sessions='session_browser', screenshots='screenshot_manager')[action])()
         elif action == 'update_check':
             self.updates.check()
         elif action == 'update_download':
@@ -723,6 +731,37 @@ class GlassBridge:
             a.close()
         else:
             raise ValueError('Unknown action')
+
+    def panel(self, data):
+        """Run one step of an in-page panel; the page fetches the outcome by its id."""
+        a, op = self.app, data.get('op')
+        identity, text = str(data.get('item', '')), data.get('text')
+        try:
+            if op == 'sessions':
+                result = a.list_sessions()
+            elif op == 'restore_session':
+                result = a.restore_session(identity)
+            elif op == 'delete_session':
+                a.delete_session(identity)
+                result = a.list_sessions()
+            elif op == 'transcript':
+                result = a.transcript_segments()
+            elif op == 'save_transcript':
+                result = a.edit_transcript(identity, text, answer=data.get('answer') is True)
+            elif op == 'terms':
+                result = a.terms
+            elif op == 'save_terms':
+                result = a.save_terms(text)
+            elif op == 'export':
+                result = a.export_session(data.get('format'))
+            else:
+                raise ValueError('Unknown panel request')
+            outcome = dict(ok=True, result=result)
+        except Exception as exc:
+            outcome = dict(ok=False, error=a.locale.t(str(exc)))
+        # Transcripts can be long, so they stay out of the state feed.
+        self.panel_data = {str(data.get('id')): json.dumps(outcome, ensure_ascii=False).encode('utf-8')}
+        self.panel_result = str(data.get('id'))
 
     def tick(self):
         if getattr(self.app, 'closed', False):

@@ -1,14 +1,11 @@
-"""Token usage summaries, provider balances and the Usage dialog."""
+"""Token usage summaries, provider balances and account quotas."""
 
 import app_log
 import json
 import threading
 import time
-import tkinter as tk
-from tkinter import ttk
 import urllib.error
 import urllib.request
-import webbrowser
 import providers
 
 
@@ -81,65 +78,11 @@ def usage_lines(rows, session_id):
 
 class UsageUI:
     def init_usage(self):
-        self.quota_window = None
         self.codex_quota_text = 'Codex 官方额度尚未查询。'
         self.quota_busy = False
         self.deepseek_balance_text = 'DeepSeek 官方余额：尚未查询。'
         self.kimi_balance_text = 'Kimi 官方余额：尚未查询。'
         self.balance_busy = set()
-
-    def show_usage(self):
-        if self.quota_window and self.quota_window.winfo_exists():
-            self.quota_window.deiconify()
-            self.quota_window.lift()
-            return
-        window = self.quota_window = tk.Toplevel(self.root)
-        window.title('用量与额度')
-        window.geometry('850x520')
-        controls = ttk.Frame(window, padding=12)
-        controls.pack(fill='x')
-        self.quota_button = ttk.Button(controls, text='刷新 Codex 官方额度', command=self.refresh_codex_quota)
-        self.quota_button.pack(side='left')
-        ttk.Button(controls, text='DeepSeek 余额', command=self.refresh_deepseek_balance).pack(side='left', padx=6)
-        ttk.Button(controls, text='Kimi 余额', command=lambda: self.refresh_deepseek_balance(providers.KIMI)).pack(
-            side='left', padx=4
-        )
-        ttk.Button(
-            controls,
-            text='打开 Gemini 官方用量页',
-            command=lambda: webbrowser.open('https://aistudio.google.com/usage'),
-        ).pack(side='left', padx=8)
-        ttk.Button(
-            controls,
-            text='Qwen 官方用量',
-            command=lambda: webbrowser.open('https://help.aliyun.com/zh/model-studio/model-usage-statistics'),
-        ).pack(side='left', padx=4)
-        self.quota_output = tk.Text(window, wrap='word', font=('Microsoft YaHei UI', 11), padx=15, pady=15)
-        self.quota_output.pack(fill='both', expand=True)
-        self.render_usage()
-        self.refresh_codex_quota()
-
-    def render_usage(self):
-        if not self.quota_window or not self.quota_window.winfo_exists():
-            return
-        self.quota_output.configure(state='normal')
-        self.quota_output.delete('1.0', 'end')
-        self.quota_output.insert(
-            'end',
-            self.locale.t(
-                self.codex_quota_text
-                + '\n\n'
-                + self.deepseek_balance_text
-                + '\n'
-                + self.kimi_balance_text
-                + '\nQwen 账户额度请查看官方用量页；下方为本工具记录。\n\n'
-                + self.token_ledger.summary()
-                + '\n\n旧版 Gemini 记录：\n'
-                + self.usage_ledger.summary()
-            ),
-        )
-        self.quota_output.configure(state='disabled')
-        self.quota_button.configure(state='disabled' if self.quota_busy else 'normal')
 
     def refresh_codex_quota(self):
         import audio_answer as a
@@ -149,7 +92,6 @@ class UsageUI:
             return
         self.quota_busy = True
         self.codex_quota_text = '正在查询 Codex 官方账号额度…'
-        self.render_usage()
 
         def read():
             try:
@@ -174,11 +116,9 @@ class UsageUI:
         attribute = 'deepseek_balance_text' if provider == providers.DEEPSEEK else 'kimi_balance_text'
         if not key:
             setattr(self, attribute, provider + '：请先在展开设置中填写 API Key。')
-            self.render_usage()
             return
         self.balance_busy.add(provider)
         setattr(self, attribute, provider + '：正在查询官方余额…')
-        self.render_usage()
 
         def read():
             try:

@@ -4582,3 +4582,93 @@ body[data-theme='workbench'] .settings-page aside > .side {
     display: none;
   }
 }
+/* Session history, transcript, vocabulary and export panel. */
+#session-panel {
+  width: min(680px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  padding: 20px;
+  border: 1px solid var(--wb-line, #ffffff54);
+  border-radius: var(--radius-lg);
+  background: var(--wb-surface, #f4f8fc);
+  color: var(--wb-ink, #152b46);
+  box-shadow: var(--shadow-float);
+}
+#session-panel[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+#session-panel::backdrop {
+  background: #0000004d;
+}
+#session-panel > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#session-panel h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+#session-panel p {
+  margin: 0;
+  font-size: var(--text-md);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.session-panel-notice:empty {
+  display: none;
+}
+.session-panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow: auto;
+}
+.session-panel-body textarea {
+  width: 100%;
+  min-height: 260px;
+  resize: vertical;
+}
+.session-panel-body label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.session-panel-body label select {
+  flex: 1;
+  min-width: 0;
+}
+.session-panel-body .inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.session-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.session-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 1px solid var(--wb-line, #a7b4c6);
+}
+.session-list li > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.session-list small {
+  display: block;
+  opacity: 0.7;
+}
+#cli-catalog pre {
+  max-height: 260px;
+  overflow: auto;
+  white-space: pre-wrap;
+  user-select: text;
+}

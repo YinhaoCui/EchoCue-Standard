@@ -7,10 +7,35 @@ import statistics
 import threading
 import time
 import tkinter as tk
-from tkinter import ttk, filedialog, messagebox
+import uuid
+from pathlib import Path
 from session_data import SessionStore, SessionWriter, record_text
 
 LIVE_RENDER_SECONDS = 0.03  # shortest gap between redraws of the live transcript draft
+
+
+def downloads_folder():
+    """The user's Downloads folder, which Windows lets them move."""
+    import ctypes
+    from ctypes import wintypes
+
+    # FOLDERID_Downloads {374DE290-123F-4565-9164-39C4925E467B}
+    guid = (ctypes.c_byte * 16).from_buffer_copy(uuid.UUID('374de290-123f-4565-9164-39c4925e467b').bytes_le)
+    path = ctypes.c_wchar_p()
+    shell, ole = ctypes.WinDLL('shell32'), ctypes.WinDLL('ole32')
+    shell.SHGetKnownFolderPath.argtypes = [
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        wintypes.HANDLE,
+        ctypes.POINTER(ctypes.c_wchar_p),
+    ]
+    ole.CoTaskMemFree.argtypes = [ctypes.c_void_p]
+    try:
+        if shell.SHGetKnownFolderPath(ctypes.byref(guid), 0, None, ctypes.byref(path)) == 0 and path.value:
+            return Path(path.value)
+        return Path.home() / 'Downloads'
+    finally:
+        ole.CoTaskMemFree(path)
 
 
 def latency_summary(job):
@@ -162,71 +187,34 @@ class SessionControl:
             )
         self.session_writer.submit(self.session_id, payload)
 
-    def session_browser(self):
+    def close_session_writer(self):
+        if self.session_writer:
+            self.session_writer.close()
+            self.session_writer = None
+
+    def list_sessions(self):
         self.save_session()
-        win = tk.Toplevel(self.root)
-        win.title('本机加密会话')
-        win.geometry('750x440')
-        tree = ttk.Treeview(win, columns=('date', 'title'), show='headings')
-        tree.heading('date', text='最后保存')
-        tree.heading('title', text='会话')
-        tree.column('date', width=150)
-        tree.column('title', width=500)
-        tree.pack(fill='both', expand=True, padx=12, pady=12)
+        return [
+            dict(id=identity, time=time.strftime('%m-%d %H:%M', time.localtime(stamp)), title=title)
+            for identity, stamp, title in self.session_store.list()
+        ]
 
-        def refresh():
-            tree.delete(*tree.get_children())
-            try:
-                for identity, stamp, title in self.session_store.list():
-                    tree.insert(
-                        '', 'end', iid=identity, values=(time.strftime('%m-%d %H:%M', time.localtime(stamp)), title)
-                    )
-            except Exception as exc:
-                messagebox.showerror('读取失败', str(exc), parent=win)
+    def restore_session(self, identity):
+        if self.capture.active() or self.mic.active() or any(not j['done'] for j in self.jobs.values()):
+            raise ValueError('请先停止监听并等待回答结束，再恢复会话。')
+        self.save_session()
+        self.close_session_writer()
+        self.restore_payload(self.session_store.load(identity))
+        # Restoring creates a separate session so the saved source is preserved.
+        self.session_id = uuid.uuid4().hex
+        self.session_disabled = False
 
-        def restore():
-            if not tree.selection():
-                return
-            if self.capture.active() or self.mic.active() or any(not j['done'] for j in self.jobs.values()):
-                messagebox.showinfo('正在运行', '请先停止监听并等待回答结束，再恢复会话。', parent=win)
-                return
-            self.save_session()
-            if self.session_writer:
-                self.session_writer.close()
-                self.session_writer = None
-            try:
-                payload = self.session_store.load(tree.selection()[0])
-                self.restore_payload(payload)
-            except Exception as exc:
-                messagebox.showerror('恢复失败', str(exc), parent=win)
-                return
-            # Restoring creates a separate session so the saved source is preserved.
-            import uuid
-
-            self.session_id = uuid.uuid4().hex
-            self.session_disabled = False
-            win.destroy()
-
-        def delete():
-            if not tree.selection():
-                return
-            identity = tree.selection()[0]
-            if not messagebox.askyesno('删除会话', '删除选中的本机保存记录？此操作不可恢复。', parent=win):
-                return
-            if identity == self.session_id:
-                self.session_disabled = True
-                if self.session_writer:
-                    self.session_writer.close()
-                    self.session_writer = None
-                self.session_note.set('本次会话保存已停止；重启或恢复其他会话后恢复自动保存')
-            self.session_store.delete(identity)
-            refresh()
-
-        row = ttk.Frame(win)
-        row.pack(fill='x', padx=12, pady=8)
-        for title, command in [('刷新', refresh), ('恢复选中会话', restore), ('删除选中记录', delete)]:
-            ttk.Button(row, text=title, command=command).pack(side='left', padx=4)
-        refresh()
+    def delete_session(self, identity):
+        if identity == self.session_id:
+            self.session_disabled = True
+            self.close_session_writer()
+            self.session_note.set('本次会话保存已停止；重启或恢复其他会话后恢复自动保存')
+        self.session_store.delete(identity)
 
     def restore_payload(self, payload):
         from streaming_asr import StreamingLiveTranscriber
@@ -316,29 +304,21 @@ class SessionControl:
         self.render_live_transcript()
         self.status.set('会话已恢复；未完成的任务保留正文，可手动重试。')
 
-    def edit_transcript(self):
-        index = self.selected_transcript
-        if not 0 <= index < len(self.transcript_records):
-            self.status.set('请先选择需要修改的转录。')
-            return
-        record = self.transcript_records[index]
-        win = tk.Toplevel(self.root)
-        win.title('编辑转录')
-        win.geometry('750x480')
-        text = tk.Text(win, wrap='word')
-        text.pack(fill='both', expand=True, padx=12, pady=12)
-        text.insert('1.0', record['text'])
+    def transcript_segments(self):
+        return dict(
+            selected=self.selected_transcript,
+            items=[dict(id=str(r['id']), label=r['label'], text=r['text']) for r in self.transcript_records],
+        )
 
-        def save(answer=False):
-            self.update_transcript(record, text.get('1.0', 'end-1c'))
-            win.destroy()
-            if answer:
-                self.ask(reuse=True)
-
-        row = ttk.Frame(win)
-        row.pack(fill='x', padx=12, pady=8)
-        ttk.Button(row, text='保存修改', command=save).pack(side='left')
-        ttk.Button(row, text='保存并用当前模型回答', command=lambda: save(True)).pack(side='left', padx=8)
+    def edit_transcript(self, identity, text, answer=False):
+        index = next((i for i, r in enumerate(self.transcript_records) if str(r['id']) == identity), None)
+        if index is None or not isinstance(text, str):
+            raise ValueError('请先选择需要修改的转录。')
+        self.update_transcript(self.transcript_records[index], text)
+        if answer:
+            self.selected_transcript = index
+            self.select_transcript()
+            self.ask(reuse=True)
 
     def update_transcript(self, record, text):
         record.setdefault('original', record['text'])
@@ -355,37 +335,19 @@ class SessionControl:
         self.select_transcript()
         self.save_session()
 
-    def edit_terms(self):
-        win = tk.Toplevel(self.root)
-        win.title('术语表')
-        win.geometry('680x420')
-        ttk.Label(
-            win,
-            text='每行一个术语，供回答参考；纠错使用“识别错误 => 正确术语”。\n纠错仅应用于后续语音，替换结果请核对。',
-        ).pack(anchor='w', padx=12, pady=10)
-        text = tk.Text(win, wrap='word')
-        text.pack(fill='both', expand=True, padx=12)
-        text.insert('1.0', self.terms)
+    def save_terms(self, text):
+        if not isinstance(text, str):
+            raise ValueError('Invalid vocabulary')
+        self.terms = text
+        self.live.terms = text
+        self.save_preferences()
 
-        def save():
-            self.terms = text.get('1.0', 'end-1c')
-            self.live.terms = self.terms
-            self.save_preferences()
-            win.destroy()
-
-        ttk.Button(win, text='保存术语表', command=save).pack(anchor='e', padx=12, pady=8)
-
-    def export_session(self):
-        path = filedialog.asksaveasfilename(
-            parent=self.root, defaultextension='.md', filetypes=[('Markdown', '.md'), ('JSON', '.json')]
-        )
-        if not path:
-            return
-        payload = self.session_payload() or {}
-        from pathlib import Path
-
-        if path.endswith('.json'):
-            content = json.dumps(payload, ensure_ascii=False, indent=2)
+    def export_session(self, kind='md', folder=None):
+        """Write the session as readable text into Downloads and return the path."""
+        if kind not in ('md', 'json'):
+            raise ValueError('Invalid export format')
+        if kind == 'json':
+            content = json.dumps(self.session_payload() or {}, ensure_ascii=False, indent=2)
         else:
             content = (
                 '# 转录\n\n'
@@ -393,9 +355,17 @@ class SessionControl:
                 + '\n\n# 回答\n\n'
                 + '\n\n'.join(j['label'] + '\n' + j['answer'] for j in self.jobs.values())
             )
-        try:
-            Path(path).write_text(content, encoding='utf-8')
-        except OSError as exc:
-            messagebox.showerror('导出失败', str(exc), parent=self.root)
-            return
+        folder = Path(folder) if folder else downloads_folder()
+        stem = 'EchoCue-' + time.strftime('%Y%m%d-%H%M%S')
+        path, number = folder / f'{stem}.{kind}', 2
+        while True:
+            try:
+                with path.open('x', encoding='utf-8') as target:
+                    target.write(content)
+                break
+            except FileExistsError:  # never replace an earlier export
+                path, number = folder / f'{stem}-{number}.{kind}', number + 1
+            except OSError as exc:
+                raise ValueError('导出失败：' + str(exc)) from None
         self.status.set('已导出会话；导出文件是可阅读的明文。')
+        return str(path)

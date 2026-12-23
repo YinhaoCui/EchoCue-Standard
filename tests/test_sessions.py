@@ -421,7 +421,7 @@ class UITests(unittest.TestCase):
         self.ui.model.set('speed-model')
         self.ui.profile = 'PRIVATE PROFILE'
         self.ui.documents = 'PRIVATE DOCUMENT'
-        self.ui.show_speed_test()
+        self.ui.inline_speed_command('speed', {})
 
         def answer(provider, transcript, key, model, instructions, cancel, emit, **kw):
             self.assertEqual(instructions, '')
@@ -441,9 +441,8 @@ class UITests(unittest.TestCase):
         self.assertEqual(len(self.ui.jobs), 0)
         self.assertEqual(self.ui.history, [])
         self.assertEqual(self.ui.token_ledger.record.call_count, 1)
-        self.ui.speed_window.destroy()
-        self.ui.show_speed_test()
-        self.assertEqual(len(self.ui.speed_table.get_children()), 1)
+        self.ui.inline_speed_command('speed', {})
+        self.assertEqual(len(self.ui.inline_speed_state()['results']), 1)
 
     def test_speed_window_selection_does_not_change_main_answer_settings(self):
         self.ui.provider.set('LM Studio')
@@ -451,7 +450,7 @@ class UITests(unittest.TestCase):
         self.ui.model.set('main-local')
         self.ui.key.set('local-key')
         self.ui.api_settings['Kimi'] = {'key': 'kimi-test-key', 'model': 'kimi-k3'}
-        self.ui.show_speed_test()
+        self.ui.inline_speed_command('speed', {})
         self.ui.speed_provider.set('Kimi')
         self.ui.change_speed_provider()
         self.ui.speed_model.set('kimi-k3')

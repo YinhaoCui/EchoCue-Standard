@@ -233,6 +233,7 @@ function setLanguage(value) {
     );
   $('preset-name').placeholder = t('Preset name');
   presetSignature = '';
+  document.querySelectorAll('[data-placeholder-i]').forEach((el) => (el.placeholder = t(el.dataset.placeholderI)));
   $('model').placeholder = t('Default model');
   ['context-resize', 'resize-grip'].forEach((id) => ($(id).title = t('Drag to resize')));
   // Names read by screen readers follow the language too. data-aria keeps the English

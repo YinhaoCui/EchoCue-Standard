@@ -61,6 +61,45 @@ class PopupTests(unittest.TestCase):
         self.assertEqual(self.page.eval_on_selector('#provider', 'el => el.value'), second)
         self.wait_sent('provider', second)
 
+    def test_catalog_is_requested_on_first_view_and_fills_an_open_list(self):
+        def asked(action):
+            for _ in range(50):
+                with self.bridge.lock:
+                    if any(c['action'] == action for c in self.bridge.commands):
+                        return
+                self.page.wait_for_timeout(50)
+            self.fail(action + ' was never sent')
+
+        self.page.evaluate("view('listen')")
+        with self.bridge.lock:
+            self.bridge.commands.clear()
+        self.page.evaluate("view('settings')")
+        asked('load_models')
+        self.page.click('#model-picker')
+        items = self.page.locator('.select-list button')
+        self.assertEqual(items.count(), 2)
+        models = ['deepseek-chat'] + [f'model-{n}' for n in range(40)]
+        with self.bridge.lock:
+            self.bridge.state['models'] = models
+            self.bridge.publish()
+        self.page.wait_for_function("document.querySelectorAll('.select-list button').length === 42")
+        self.assertEqual(self.page.locator('.select-list button.selected').text_content(), 'deepseek-chat')
+        self.assertEqual(self.page.evaluate('document.activeElement.textContent'), 'deepseek-chat')
+        box = self.page.locator('.select-list').bounding_box()
+        self.assertLessEqual(box['y'] + box['height'], 760)
+        items.last.scroll_into_view_if_needed()
+        items.last.click()
+        self.wait_sent('model', 'model-39')
+        # The picker keeps focus after a choice; a later list must still reach it.
+        self.page.wait_for_timeout(700)
+        with self.bridge.lock:
+            self.bridge.state.update(model='model-39', models=[*models, 'late-model'])
+            self.bridge.publish()
+        self.page.wait_for_function("document.querySelector('#model-picker').options.length === 43")
+        self.assertEqual(self.page.input_value('#model-picker'), 'model-39')
+        self.page.click('[data-section="audio"]')
+        asked('load_caption_models')
+
     def test_select_works_from_the_keyboard(self):
         self.page.focus('#language')
         self.page.keyboard.press('Enter')

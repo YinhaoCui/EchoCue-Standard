@@ -753,6 +753,9 @@ body[data-background='opaque'] .capsule {
 .card > .inline {
   margin-top: 12px;
 }
+#updates > .inline {
+  margin: 6px 0 12px;
+}
 .card textarea {
   min-height: 64px;
 }
@@ -925,19 +928,20 @@ body[data-view='listen'][data-background='translucent'] .listen-page > .glass {
 body[data-view='listen'][data-background='opaque'] .listen-page > .glass {
   background: rgb(var(--listen-rgb)) !important;
 }
+/* --listen-key backs the controls as the panel turns see-through, so they never sit on bare desktop. */
 .listen-page button:not(.primary) {
   color: var(--listen-text);
   border-color: color-mix(in srgb, var(--listen-text) 9%, transparent);
-  background: color-mix(in srgb, var(--listen-text) 4%, transparent);
+  background: color-mix(in srgb, var(--listen-text) 4%, var(--listen-key));
 }
 .listen-page button:not(.primary):hover {
-  background: color-mix(in srgb, var(--listen-text) 9%, transparent);
+  background: color-mix(in srgb, var(--listen-text) 9%, var(--listen-key));
   border-color: color-mix(in srgb, var(--listen-text) 15%, transparent);
 }
 .listen-page .quiet:not(:hover),
 .reading-heading button:not(:hover),
 .listen-toolbar .icon-only:not(:hover) {
-  background: transparent;
+  background: var(--listen-key);
   border-color: transparent;
 }
 .listen-page select {
@@ -1024,11 +1028,11 @@ body[data-view='listen'][data-background='opaque'] .listen-page > .glass {
   font-family: var(--mono);
   font-size: 11px;
   color: color-mix(in srgb, var(--listen-text) 65%, transparent);
-  background: color-mix(in srgb, var(--listen-text) 5%, transparent);
+  background: color-mix(in srgb, var(--listen-text) 5%, var(--listen-key));
   border: 1px solid color-mix(in srgb, var(--listen-text) 8%, transparent);
 }
 #pin.selected {
-  background: color-mix(in srgb, var(--listen-text) 14%, transparent) !important;
+  background: color-mix(in srgb, var(--listen-text) 14%, var(--listen-key)) !important;
   border-color: color-mix(in srgb, var(--listen-text) 18%, transparent) !important;
 }
 @container (max-width:760px) {
@@ -1054,6 +1058,8 @@ body[data-view='listen'][data-background='opaque'] .listen-page > .glass {
   height: 32px;
   padding: 0 8px;
   flex: none;
+  border-radius: var(--r-md);
+  background: var(--listen-key);
 }
 .meter i {
   width: 3px;
@@ -2075,7 +2081,7 @@ body[data-text-bold='1'] .listen-page .reading {
   font-size: 12px;
 }
 .listen-page .answer-tabs button[aria-selected='false'] {
-  background: transparent;
+  background: var(--listen-key);
   border-color: transparent;
   color: color-mix(in srgb, var(--listen-text) 65%, transparent);
 }

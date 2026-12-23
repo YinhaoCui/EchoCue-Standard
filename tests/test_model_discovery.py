@@ -112,6 +112,37 @@ class DiscoveryUITests(unittest.TestCase):
         self.ui.receive_cli_models((providers.CLAUDE, [], '', 'fixture offline'))
         self.assertEqual(self.ui.cli_models(), ['account-model'])
 
+    def test_first_view_reads_each_catalog_once(self):
+        self.select_provider('DeepSeek')
+        self.ui.key.set('')
+        with patch.object(self.ui, 'refresh_models') as refresh:
+            self.ui.load_models()
+            refresh.assert_not_called()  # no key: nothing to ask with
+            self.ui.key.set('fixture-key')
+            self.ui.load_models()
+            self.ui.load_models()
+            refresh.assert_called_once()
+            self.ui.key.set('other-key')
+            self.ui.load_models()
+            self.assertEqual(refresh.call_count, 2)
+            self.ui.key.set('known-key')
+            self.ui.discovered_models[self.ui.model_catalog_key('DeepSeek')] = {'known-model'}
+            self.ui.load_models()
+            self.assertEqual(refresh.call_count, 2)
+
+    def test_first_view_replaces_the_cli_fallback_for_both_pickers(self):
+        self.select_provider(providers.CLAUDE)
+        self.ui.advanced['caption_provider'].set('')
+        with patch.object(providers, 'read_cli_models', return_value=(['account-model', 'second-model'], None)) as read:
+            self.ui.caption_models.load()
+            kind, result = self.ui.events.get(timeout=3)
+            self.assertEqual(kind, 'caption_models')
+            self.ui.handle_event(kind, result)
+            self.ui.load_models()
+        read.assert_called_once()
+        self.assertEqual(self.ui.cli_models(), ['account-model', 'second-model'])
+        self.assertIn('最近一次成功获取', self.ui.cli_model_note.get())
+
     def test_claude_speed_refresh_reads_cli_instead_of_fixed_aliases(self):
         self.select_provider(providers.CLAUDE)
         self.ui.inline_speed_command('speed', {})

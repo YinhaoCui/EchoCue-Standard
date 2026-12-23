@@ -24,7 +24,7 @@ from claude_support import claude_answer
 from kiro_support import kiro_answer
 from model_catalog import CATALOG, CATEGORIES, describe, select_models, thinking_options
 import providers
-from audio_capture import RATE, wav_bytes, AudioBuffer, Capture, run_process, transcribe
+from audio_capture import RATE, wav_bytes, AudioBuffer, Capture, run_process
 from api_clients import (
     API_PROVIDERS,
     GEMINI_MODELS,
@@ -148,6 +148,7 @@ class App(
                     {k: v for k, v in settings_saved.items() if k in ('key', 'model') and isinstance(v, str)}
                 )
         self.discovered_models = {}
+        self.catalogs_requested = set()
         self.refresh_busy = False
         self.refresh_pending = False
         self.api_editing = 'Gemini'
@@ -232,6 +233,24 @@ class App(
         if provider == 'LM Studio':
             return '尚未获取本地模型目录，请刷新或手动填写模型 ID。'
         return '目录来源：内置预设，尚未验证可用性。'
+
+    def first_catalog_load(self, provider):
+        """True once per provider and key, while its full model catalog has not been read."""
+        if providers.is_cli(provider):
+            identity, missing = provider, provider not in self.cli_catalogs
+        else:
+            identity = self.model_catalog_key(provider)
+            missing = identity not in self.discovered_models and bool(identity[1] or provider == providers.LM_STUDIO)
+        if not missing or identity in self.catalogs_requested:
+            return False
+        self.catalogs_requested.add(identity)
+        return True
+
+    def load_models(self):
+        """Read the answer model catalog when its picker first comes into view. No model request is sent."""
+        provider = self.provider.get()
+        if self.first_catalog_load(provider):
+            (self.refresh_cli_models if providers.is_cli(provider) else self.refresh_models)()
 
     def refresh_models(self):
         if self.refresh_busy:

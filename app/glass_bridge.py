@@ -669,6 +669,10 @@ class GlassBridge:
             a.start_analysis()
         elif action == 'refresh':
             (a.refresh_cli_models if cli_provider(a.provider.get()) else a.refresh_models)()
+        elif action == 'load_models':
+            a.load_models()
+        elif action == 'load_caption_models':
+            a.caption_models.load()
         elif action == 'refresh_caption_models':
             a.caption_models.refresh()
         elif action == 'import':

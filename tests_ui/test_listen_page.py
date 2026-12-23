@@ -651,6 +651,30 @@ class ListenPageTests(unittest.TestCase):
         self.page.click('[data-copy="output"]')
         self.assertEqual(self.page.evaluate('navigator.clipboard.readText()'), '**bold** answer')
 
+    def test_buttons_stay_backed_when_the_panel_is_see_through(self):
+        self.page.mouse.move(0, 0)  # a hovered button is tinted more
+        look = '''([transparency, color]) => {
+            document.querySelector('#listen_text_color').value = color;
+            applyTransparency(transparency);
+            const ctx = document.createElement('canvas').getContext('2d');
+            return ['.answer-button', '#layout-button', '#more'].map((s) => {
+                const el = document.querySelector(s);
+                el.style.transition = 'none';
+                ctx.clearRect(0, 0, 1, 1);
+                ctx.fillStyle = getComputedStyle(el).backgroundColor;
+                ctx.fillRect(0, 0, 1, 1);
+                return [...ctx.getImageData(0, 0, 1, 1).data];
+            });
+        }'''
+        for r, _, _, alpha in self.page.evaluate(look, [99, '#000000']):
+            self.assertGreater(alpha, 200)
+            self.assertGreater(r, 200)
+        for r, _, _, alpha in self.page.evaluate(look, [99, '#ffffff']):
+            self.assertGreater(alpha, 200)
+            self.assertLess(r, 60)
+        for *_, alpha in self.page.evaluate(look, [12, '#ffffff']):
+            self.assertLess(alpha, 20)
+
     def test_idle_page_is_quiet_and_updates_fast(self):
         self.page.wait_for_timeout(300)
         before = self.bridge.reads

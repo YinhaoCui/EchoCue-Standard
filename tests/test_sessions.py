@@ -493,10 +493,7 @@ class UITests(unittest.TestCase):
             calls.append((transcript, model))
             emit('回复来自 ' + model)
 
-        with (
-            patch.object(a, 'compatible_answer', side_effect=answer),
-            patch.object(a, 'transcribe', side_effect=AssertionError('不应再次转录')),
-        ):
+        with patch.object(a, 'compatible_answer', side_effect=answer):
             for model in ('local-one', 'local-two'):
                 self.ui.model.set(model)
                 self.ui.ask(reuse=True)

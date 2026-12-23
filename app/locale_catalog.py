@@ -374,7 +374,6 @@ Antigravity 模型目录|Antigravity model catalog
 API Key 无效或已过期，请重新复制或创建 Key。|API key is invalid or expired. Copy it again or create a new key.
 服务暂时不可用，请稍后重试。|Service temporarily unavailable. Try again later.
 音频设备已断开，请重新选择设备。|Audio device disconnected. Select a device again.
-没有识别到语音，请检查音频来源和输入音量。|No speech detected. Check the audio source and input volume.
 没有可用的转录文字。|No transcript is available.
 请开始监听；说完一句后即可看到转录。|Start listening. Transcription appears after each sentence.
 没有访问权限，请检查项目、Key 限制及服务开通状态。|Access denied. Check the project, key restrictions and service access.

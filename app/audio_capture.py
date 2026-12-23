@@ -1,14 +1,11 @@
-"""System-audio and microphone capture, and one-shot whisper transcription."""
+"""System-audio and microphone capture."""
 
-from app_paths import ROOT, WORK
+from app_paths import WORK
 from collections import deque
 import io
-import os
-from pathlib import Path
 import subprocess
 import threading
 import time
-import uuid
 import wave
 from session_support import Cancelled
 
@@ -166,52 +163,3 @@ def run_process(args, cancel, *, stdin=None, timeout=180):
         if proc.poll() is None:
             proc.kill()
             proc.communicate()
-
-
-_whisper_cli = None
-
-
-def _find_whisper_cli():
-    global _whisper_cli
-    if _whisper_cli is not None and _whisper_cli.is_file():
-        return _whisper_cli
-    found = next((ROOT / 'runtime').rglob('whisper-cli.exe'), None)
-    _whisper_cli = found
-    return found
-
-
-def transcribe(pcm, language, cancel, model_path=None):
-    executable = _find_whisper_cli()
-    model = Path(model_path) if model_path else ROOT / 'runtime' / 'ggml-base.bin'
-    if not executable or not model.exists():
-        raise RuntimeError('缺少本地识别模型，请先运行 setup.cmd。')
-    stem = WORK / ('clip-' + uuid.uuid4().hex)
-    audio = stem.with_suffix('.wav')
-    text = stem.with_suffix('.txt')
-    try:
-        audio.write_bytes(wav_bytes(pcm))
-        run_process(
-            [
-                str(executable),
-                '-m',
-                str(model),
-                '-f',
-                str(audio),
-                '-l',
-                language,
-                '-otxt',
-                '-of',
-                str(stem),
-                '-nt',
-                '-t',
-                str(min(8, os.cpu_count() or 4)),
-            ],
-            cancel,
-        )
-        result = text.read_text(encoding='utf-8-sig').strip()
-        if not result:
-            raise RuntimeError('没有识别到语音，请检查音频来源和输入音量。')
-        return result
-    finally:
-        audio.unlink(missing_ok=True)
-        text.unlink(missing_ok=True)

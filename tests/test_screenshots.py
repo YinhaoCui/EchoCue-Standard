@@ -99,6 +99,31 @@ class ScreenshotUITests(unittest.TestCase):
         self.ui.session_writer.close()
         self.assertEqual(self.ui.session_store.load(self.ui.session_id)['images'], [])
 
+    def test_any_listed_window_or_screen_can_be_captured(self):
+        windows = [dict(handle=n, process=9, title=f'Window {n}') for n in (1, 2)]
+        areas = [dict(left=-1920, top=0, width=1920, height=1080), dict(left=0, top=0, width=2560, height=1440)]
+        with patch.object(s, 'open_windows', return_value=windows), patch.object(s, 'screens', return_value=areas):
+            with patch.object(s, 'foreground_window', return_value=windows[1]):  # the window in use comes first
+                listed = self.ui.capture_targets()
+            self.assertEqual(listed['windows'], [dict(id=2, title='Window 2'), dict(id=1, title='Window 1')])
+            self.assertEqual(listed['screens'][0], dict(id=0, width=1920, height=1080))
+            with (
+                patch.object(self.ui, 'capture_screenshot') as window,
+                patch.object(self.ui, 'capture_screen') as screen,
+            ):
+                self.ui.capture_choice('window', 2)
+                self.ui.capture_choice('screen', 0)
+                window.assert_called_once_with(windows[1])
+                screen.assert_called_once_with(area=areas[0])
+                for gone in (('window', 3), ('screen', 5), ('screen', None), (None, None)):
+                    self.ui.capture_choice(*gone)
+                self.assertEqual((window.call_count, screen.call_count), (1, 1))
+        self.assertIn('重新选择', self.ui.status.get())
+
+    def test_own_windows_are_not_offered(self):
+        with patch.object(s, 'own_processes', {w['process'] for w in s.open_windows()}):
+            self.assertEqual(s.open_windows(), [])
+
     def test_screen_capture_adds_context_without_a_target_window(self):
         with patch.object(s, 'capture_screen', return_value=attachment()) as capture:
             self.ui.capture_screen()

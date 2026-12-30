@@ -1,3 +1,4 @@
+param([int]$Left, [int]$Top, [int]$Width, [int]$Height)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName System.Windows.Forms
@@ -9,7 +10,8 @@ public static class ScreenShotDpi {
 }
 '@
 [void][ScreenShotDpi]::SetProcessDpiAwarenessContext([IntPtr](-4))
-$bounds = [System.Windows.Forms.Screen]::FromPoint([System.Windows.Forms.Cursor]::Position).Bounds
+if ($Width -gt 0 -and $Height -gt 0) { $bounds = New-Object System.Drawing.Rectangle($Left, $Top, $Width, $Height) }
+else { $bounds = [System.Windows.Forms.Screen]::FromPoint([System.Windows.Forms.Cursor]::Position).Bounds }
 $bitmap = New-Object System.Drawing.Bitmap($bounds.Width, $bounds.Height)
 try {
  $graphics = [System.Drawing.Graphics]::FromImage($bitmap)

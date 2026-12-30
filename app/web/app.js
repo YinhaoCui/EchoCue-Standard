@@ -83,6 +83,9 @@ const translations = {
   'Give your answers the right background.': '添加回答需要的背景资料。',
   'Add file': '添加文件',
   'Capture window': '截取窗口',
+  'Lock size': '固定大小',
+  'Custom model ID…': '自定义模型 ID…',
+  'Context transparency': '上下文透明度',
   'Capture screen': '截取屏幕',
   'View screenshots': '查看截图',
   'Personal notes & goals': '个人资料与目标',
@@ -237,7 +240,7 @@ function setLanguage(value) {
   presetSignature = '';
   document.querySelectorAll('[data-placeholder-i]').forEach((el) => (el.placeholder = t(el.dataset.placeholderI)));
   $('model').placeholder = t('Default model');
-  ['context-resize', 'resize-grip'].forEach((id) => ($(id).title = t('Drag to resize')));
+  $('context-resize').title = t('Drag to resize');
   // Names read by screen readers follow the language too. data-aria keeps the English
   // original; a name other code has replaced since then is read afresh.
   document.querySelectorAll('[aria-label]').forEach((el) => {
@@ -257,12 +260,15 @@ function setLanguage(value) {
     .querySelectorAll('.splitter,.side-grip')
     .forEach((el) => (el.title = t('Drag to resize · double-click to reset')));
 }
-function choose(id, values, value) {
+// `scope` names what the list belongs to; a new one replaces even the value of a select in use.
+function choose(id, values, value, scope = '') {
   const el = $(id);
   if (pending.has(id)) return;
   // A select in use keeps its value, but still takes a new list: a catalog often arrives while it is open.
   const expanded = el.getAttribute('aria-expanded') === 'true';
-  const held = document.activeElement === el || expanded ? el.value : null;
+  const same = (el.dataset.scope || '') === scope;
+  el.dataset.scope = scope;
+  const held = same && (document.activeElement === el || expanded) ? el.value : null;
   const signature = JSON.stringify([values, language]);
   if (el.dataset.options !== signature) {
     el.replaceChildren(
@@ -353,6 +359,10 @@ const LOOK_KEYS = new Set([
   'listen_text_outline',
   'listen_presets',
   'listen_frost',
+  'lock_size',
+  'context_transparency',
+  'provider_visibility',
+  'hidden_models',
 ]);
 function release(id) {
   pending.delete(id);
@@ -377,7 +387,8 @@ async function saveAll(values) {
         () => {
           if (pendingTokens.get(id) !== tokenId) return;
           release(id);
-          if (LOOK_KEYS.has(id) && current) render(current); // refused or never confirmed: show what is really set
+          // Fields skipped while they were pending would otherwise wait for the next state change.
+          if (current) render(current);
         },
         sent && LOOK_KEYS.has(id) ? 5000 : 500,
       );
@@ -423,13 +434,29 @@ fields.forEach((id) =>
     const el = $(id),
       value = el.type === 'checkbox' ? el.checked : el.value;
     if (id === 'background_mode') applyBackground(value);
+    if (id === 'provider') {
+      // The old provider's models must not be picked for the new one.
+      customModel = '';
+      $('model-picker').disabled = $('effort').disabled = true;
+      $('model').closest('label').hidden = true;
+    }
     await save(id, value);
-    if (id === 'provider') await command('refresh');
-    if (id === 'key' || id === 'lm_base') loadCatalog();
+    if (id === 'provider' || id === 'key' || id === 'lm_base') loadCatalog();
     if (id === 'key') el.value = '';
   }),
 );
+// The ID field appears only for a model the list does not have.
+const CUSTOM_MODEL = '\u0000custom';
+let customModel = ''; // the provider an ID is being typed for
 $('model-picker').onchange = async () => {
+  if ($('model-picker').value === CUSTOM_MODEL) {
+    customModel = $('provider').value;
+    $('model').closest('label').hidden = false;
+    $('model').focus();
+    $('model').select();
+    return;
+  }
+  customModel = '';
   $('model').value = $('model-picker').value;
   await save('model', $('model-picker').value);
 };
@@ -630,6 +657,82 @@ document.addEventListener('pointerdown', (event) => {
 const contextDrawer = $('context-drawer');
 const contextHandle = contextDrawer.querySelector('.section-title');
 let contextDrag = null;
+// Context may sit outside the listening panels. The host then grows this
+// see-through window around them: `room` is the extra space on each side, and
+// the main area keeps its place on the screen.
+let room = { left: 0, top: 0, right: 0, bottom: 0 },
+  nextRoom = null,
+  roomBusy = false,
+  shapeSent = null,
+  roomReserved = false;
+const SIDES = ['left', 'top', 'right', 'bottom'];
+const sameRoom = (a, b) => SIDES.every((side) => a[side] === b[side]);
+function commitRoom() {
+  if (!nextRoom) return;
+  const from = room;
+  room = nextRoom;
+  nextRoom = null;
+  for (const side of SIDES) document.documentElement.style.setProperty('--room-' + side, room[side] + 'px');
+  if (contextDrawer.style.left) {
+    contextDrawer.style.left = parseFloat(contextDrawer.style.left) + room.left - from.left + 'px';
+    contextDrawer.style.top = parseFloat(contextDrawer.style.top) + room.top - from.top + 'px';
+  }
+}
+async function setRoom(wanted) {
+  if (roomBusy || !window.pywebview?.api?.room) return;
+  roomBusy = true;
+  try {
+    const next = wanted || (await window.pywebview.api.room_limit(devicePixelRatio));
+    if (!next || sameRoom(next, room)) return;
+    nextRoom = next;
+    // The resize event this causes commits the new offsets before the next paint.
+    if (await window.pywebview.api.room(next.left, next.top, next.right, next.bottom, devicePixelRatio)) {
+      if (nextRoom) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        if (nextRoom) dispatchEvent(new Event('resize'));
+      }
+      // Two frames: the first paints the new layout, the second proves it was shown.
+      for (let n = 0; n < 2; n++) await new Promise((resolve) => requestAnimationFrame(resolve));
+      syncWindowShape();
+      await shapeSent;
+      // The still picture stays a little longer.
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      await window.pywebview.api.room_ready?.();
+    } else nextRoom = null;
+  } catch {
+    nextRoom = null;
+  } finally {
+    roomBusy = false;
+    scheduleShape();
+  }
+}
+const NO_ROOM = { left: 0, top: 0, right: 0, bottom: 0 };
+// Make all the room as Context opens and return it as Context closes. The window
+// never changes size during a drag or as it ends: each change repaints the panels
+// and drops their blur for a frame, which shows as a flash.
+function settleRoom() {
+  if (contextDrag || contextSizing || mainDrag || roomBusy) return;
+  if (!contextDrawer.getClientRects().length) {
+    roomReserved = false;
+    if (SIDES.some((side) => room[side])) setRoom(NO_ROOM);
+  } else if (!roomReserved) {
+    roomReserved = true;
+    setRoom(null);
+  }
+}
+addEventListener('resize', commitRoom);
+// The page reaches the screen about three frames after a change, but the host
+// moves the blur at once. Hold the blur back so both arrive together.
+const BLUR_DELAY = 3;
+function afterFrames(count, run) {
+  if (count) requestAnimationFrame(() => afterFrames(count - 1, run));
+  else run();
+}
+function moveBlur(rects) {
+  afterFrames(BLUR_DELAY, () =>
+    window.pywebview?.api?.frost?.(rects, performance.timeOrigin + performance.now()).catch(() => {}),
+  );
+}
 function positionContext(left, top) {
   const rect = contextDrawer.getBoundingClientRect();
   const x = Math.max(8, Math.min(left, innerWidth - rect.width - 8));
@@ -650,14 +753,17 @@ contextHandle.addEventListener('pointerdown', (event) => {
   event.preventDefault();
 });
 contextHandle.addEventListener('pointermove', (event) => {
-  if (contextDrag?.id !== event.pointerId) return;
+  if (contextDrag?.id !== event.pointerId || nextRoom) return;
   positionContext(event.clientX - contextDrag.x, event.clientY - contextDrag.y);
+  if (document.body.dataset.contextClear === '1' && Number($('live-listen-frost')?.value))
+    moveBlur(blurredPanels().map(([, rect]) => rect));
 });
 function stopContextDrag(event) {
   if (contextDrag?.id !== event.pointerId) return;
   contextDrag = null;
   contextHandle.classList.remove('dragging');
   if (contextHandle.hasPointerCapture(event.pointerId)) contextHandle.releasePointerCapture(event.pointerId);
+  scheduleShape();
 }
 for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
   contextHandle.addEventListener(name, stopContextDrag);
@@ -693,11 +799,12 @@ function stopContextResize(event) {
   if (contextSizing?.id !== event.pointerId) return;
   contextSizing = null;
   if (contextResize.hasPointerCapture(event.pointerId)) contextResize.releasePointerCapture(event.pointerId);
+  scheduleShape();
 }
 for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
   contextResize.addEventListener(name, stopContextResize);
 addEventListener('resize', () => {
-  if (contextDrawer.hidden || !contextDrawer.style.left) return;
+  if (!contextDrawer.getClientRects().length || !contextDrawer.style.left) return;
   const rect = contextDrawer.getBoundingClientRect();
   positionContext(rect.left, rect.top);
   if (contextDrawer.style.width) sizeContext(rect.width, rect.height);
@@ -719,6 +826,9 @@ function render(s) {
   for (const id of ['listen_text_color', 'listen_panel_color'])
     if (document.activeElement !== $(id) && !pending.has(id)) applyColor(id, s.options[id]);
   for (const id of TOGGLES) if (!pending.has(id)) applyToggle(id, s.options[id] || '0');
+  if (document.activeElement !== $('context_transparency') && !pending.has('context_transparency'))
+    applyContextTransparency(s.options.context_transparency);
+  if (!pending.has('lock_size')) applyLock(s.options.lock_size === '1');
   choose(
     'close_action',
     [
@@ -748,10 +858,12 @@ function render(s) {
   choose('max_output', ['service_default', '4096', '8192', '16384', '32768'], s.options.max_output);
   const active = s.jobs.filter((j) => !j.done),
     jobSignature = JSON.stringify(active);
+  // One running answer needs one cancel button; the numbered ones choose between several.
+  document.querySelector('[data-action="cancel"]').hidden = !active.length;
   if ($('active-jobs').dataset.signature !== jobSignature) {
     $('active-jobs').dataset.signature = jobSignature;
     $('active-jobs').replaceChildren(
-      ...active.map((j) => {
+      ...(active.length > 1 ? active : []).map((j) => {
         const b = document.createElement('button');
         b.textContent = (s.language === 'zh' ? '取消回答 #' : 'Cancel answer #') + j.id;
         b.onclick = () => command('cancel_job', { id: j.id });
@@ -796,12 +908,17 @@ function render(s) {
   $('caption-model-status').textContent = captionConfig.status || '';
   document.querySelector('[data-action="refresh_caption_models"]').disabled = !!captionConfig.loading;
   $('model-status').textContent = s.model_status || '';
-  if (!pending.has('model') && !pending.has('provider')) {
-    const models = [...new Set(s.models || [])].filter(Boolean);
-    if (s.model && !models.includes(s.model))
+  document.querySelector('[data-action="refresh"]').disabled = s.model_refresh === false;
+  // While a switch is on its way the state still describes the old provider.
+  if (!pending.has('provider') || pending.get('provider') === s.provider) {
+    $('model-picker').disabled = $('effort').disabled = false;
+    const models = [...new Set(s.models || [])].filter(Boolean),
+      listed = !s.model || models.includes(s.model),
+      known = s.models_loaded !== false; // until the catalog is read, nobody can say a model is missing
+    if (!listed)
       models.push({
         value: s.model,
-        text: s.model + (language === 'zh' ? '（已选，目录未列出）' : ' (selected, not listed)'),
+        text: s.model + (!known ? '' : language === 'zh' ? '（已选，目录未列出）' : ' (selected, not listed)'),
       });
     const emptyLabel = s.cli
       ? language === 'zh'
@@ -810,9 +927,17 @@ function render(s) {
       : language === 'zh'
         ? '选择模型'
         : 'Choose a model';
-    choose('model-picker', [{ value: '', text: emptyLabel }, ...models], s.model || '');
+    choose(
+      'model-picker',
+      [{ value: '', text: emptyLabel }, ...models, { value: CUSTOM_MODEL, text: t('Custom model ID…') }],
+      customModel === s.provider ? CUSTOM_MODEL : s.model || '',
+      s.provider,
+    );
+    $('model').closest('label').hidden = (listed || !known) && customModel !== s.provider;
+    choose('effort', s.efforts, s.effort, s.provider + '|' + s.model);
+    // Thinking off overrides the effort, and some models offer no levels at all.
+    $('effort').closest('label').hidden = s.efforts.length <= 2 || s.options.thinking_policy === '关闭';
   }
-  choose('effort', s.efforts, s.effort);
   choose('thinking_policy', ['自动', '开启', '关闭'], s.options.thinking_policy);
   choose('answer_mode', ['快速', '推理', { value: 'Coding', text: t('Coding') }], s.answer_mode);
   choose('source', ['电脑', '麦克风', '电脑 + 麦克风'], s.options.source);
@@ -854,6 +979,7 @@ function render(s) {
   $('job-count').textContent =
     s.jobs.filter((j) => !j.done).length + (language === 'zh' ? ' 个回答进行中' : ' active answers');
   $('usage').textContent = language === 'en' ? s.usage.replaceAll('本次', 'session') : s.usage;
+  $('usage').closest('.card').classList.toggle('no-usage', !s.usage);
   attachments('settings-attachments', s.images);
   attachments('live-attachments', s.images);
   textStream('transcript', s.transcript);
@@ -965,13 +1091,27 @@ function isKeyboardEditor(el) {
 }
 document.addEventListener('focusin', scheduleShape);
 document.addEventListener('focusout', scheduleShape);
+// Panels the host blurs the desktop behind, each with its rectangle.
+function blurredPanels() {
+  // Solid Context hides whatever is behind it, so it needs no blur.
+  const solid = document.body.dataset.contextClear !== '1';
+  return [...document.querySelectorAll('.capsule,#listen>.glass')]
+    .filter((el) => !(solid && el === contextDrawer) && el.getClientRects().length)
+    .filter((el) => getComputedStyle(el).visibility !== 'hidden')
+    .map((el) => {
+      const r = el.getBoundingClientRect();
+      return [el, [r.x, r.y, r.width, r.height, parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0]];
+    });
+}
 function syncWindowShape() {
   shapeScheduled = false;
+  if (mainDrag || contextDrag) return; // sent once when the drag ends
   placeWindowResizeTargets();
+  settleRoom();
   if (!window.pywebview?.api?.shape) return;
   const rects = [
     ...document.querySelectorAll(
-      '.capsule,.workspace-rail,#settings,#listen>.glass,#listen>.splitter,.side-grip,.window-resize-edge,.statusbar,.menu,.drawer,.resize-grip,.image-viewer,dialog[open]',
+      '.capsule,.workspace-rail,#settings,#listen>.glass,#listen>.splitter,.side-grip,.window-resize-edge,.statusbar,.menu,.drawer,.image-viewer,dialog[open]',
     ),
   ]
     .filter((el) => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden')
@@ -987,12 +1127,7 @@ function syncWindowShape() {
       !editor.closest('details:not([open])') &&
       editor.getClientRects().length &&
       getComputedStyle(editor).visibility !== 'hidden');
-  const frost_rects = [...document.querySelectorAll('.capsule,#listen>.glass')]
-    .filter((el) => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden')
-    .map((el) => {
-      const r = el.getBoundingClientRect();
-      return [r.x, r.y, r.width, r.height, parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0];
-    });
+  const frost_rects = blurredPanels().map(([, rect]) => rect);
   const layout = {
       width: innerWidth,
       rects,
@@ -1004,8 +1139,9 @@ function syncWindowShape() {
     },
     signature = JSON.stringify(layout);
   if (signature === lastShape) return;
-  window.pywebview.api
-    .shape(layout)
+  shapeSent = window.pywebview.api
+    // `sent` lets the host drop a report that a newer one has overtaken.
+    .shape({ ...layout, scale: devicePixelRatio, sent: performance.timeOrigin + performance.now() })
     .then((applied) => {
       if (applied) lastShape = signature;
       else setTimeout(scheduleShape, 250);
@@ -1365,13 +1501,84 @@ window.openSettings = () => {
 };
 
 // Drag the toolbar background and labels, never its interactive controls.
-document.addEventListener('mousedown', (event) => {
-  if (event.button !== 0 || !event.target.closest('.capsule,.listen-toolbar')) return;
-  if (event.target.closest('button,input,select,textarea,a,summary,[contenteditable],.menu')) return;
-  if (!window.pywebview?.api?.drag) return;
-  event.preventDefault();
-  window.pywebview.api.drag().catch(() => {});
+function toolbarGrab(event) {
+  return (
+    event.button === 0 &&
+    event.target.closest('.capsule,.listen-toolbar') &&
+    !event.target.closest('button,input,select,textarea,a,summary,[contenteditable],.menu')
+  );
+}
+document.addEventListener('pointerdown', (event) => {
+  if (toolbarGrab(event)) startMainDrag(event);
 });
+document.addEventListener('mousedown', (event) => {
+  if (!toolbarGrab(event) || !window.pywebview?.api?.drag) return;
+  event.preventDefault();
+  if (!mainDrag) dragWindow();
+});
+function dragWindow(grab) {
+  // Resolves when the window has been put down; the space around it has then changed.
+  window.pywebview.api
+    .drag(...(grab || []))
+    .then(() => {
+      roomReserved = false;
+      settleRoom();
+    })
+    .catch(() => {});
+}
+// With Context open the window already covers the screen, so the listening area
+// moves inside it and Context stays where it was put.
+let mainDrag = null;
+function startMainDrag(event) {
+  if (roomBusy || !contextDrawer.getClientRects().length || !SIDES.some((side) => room[side])) return;
+  const r = contextDrawer.getBoundingClientRect();
+  Object.assign(contextDrawer.style, { width: r.width + 'px', height: r.height + 'px' });
+  positionContext(r.left, r.top); // its default place follows the listening area
+  mainDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, room, blurred: blurredPanels() };
+  mainDrag.grab = [event.clientX - room.left, event.clientY - room.top, devicePixelRatio];
+  event.target.setPointerCapture(event.pointerId);
+}
+function moveMain(dx, dy) {
+  const from = mainDrag.room,
+    x = Math.round(Math.max(-from.left, Math.min(from.right, dx))),
+    y = Math.round(Math.max(-from.top, Math.min(from.bottom, dy)));
+  room = { left: from.left + x, top: from.top + y, right: from.right - x, bottom: from.bottom - y };
+  for (const side of SIDES) document.documentElement.style.setProperty('--room-' + side, room[side] + 'px');
+  if (Number($('live-listen-frost')?.value)) {
+    const rects = mainDrag.blurred.map(([el, [left, top, ...size]]) =>
+      el === contextDrawer ? [left, top, ...size] : [left + x, top + y, ...size],
+    );
+    moveBlur(rects);
+  }
+  placeSideGrips();
+}
+async function stopMainDrag() {
+  mainDrag = null;
+  roomBusy = true;
+  try {
+    await window.pywebview.api.main_moved(room.left, room.top, room.right, room.bottom, devicePixelRatio);
+  } catch {
+    // The host keeps its last known place.
+  } finally {
+    roomBusy = false;
+    scheduleShape();
+  }
+}
+addEventListener('pointermove', async (event) => {
+  if (mainDrag?.id !== event.pointerId) return;
+  moveMain(event.clientX - mainDrag.x, event.clientY - mainDrag.y);
+  const past = Math.max(-event.clientX, event.clientX - innerWidth, -event.clientY, event.clientY - innerHeight);
+  if (past < 40) return;
+  // Off this screen: carry the whole window, which Windows can move to another one.
+  const { grab } = mainDrag;
+  await stopMainDrag();
+  await setRoom(NO_ROOM);
+  dragWindow(grab);
+});
+for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
+  addEventListener(name, (event) => {
+    if (mainDrag?.id === event.pointerId) stopMainDrag();
+  });
 
 function applyBackground(mode) {
   if (document.body.dataset.background === mode) return;
@@ -1465,12 +1672,9 @@ async function renderContextImages(images) {
   }
 }
 
-// Frameless windows resize from an invisible target at the bottom-right corner.
+// Frameless windows resize from invisible targets on every edge and corner.
 // Screen coordinates stay stable while the window grows under the pointer.
-const resizeGrip = $('resize-grip');
-resizeGrip.dataset.resizeEdge = 'bottom-right';
-resizeGrip.classList.add('window-resize-edge');
-for (const edge of ['left', 'right', 'top', 'bottom', 'top-left', 'top-right', 'bottom-left']) {
+for (const edge of ['left', 'right', 'top', 'bottom', 'top-left', 'top-right', 'bottom-left', 'bottom-right']) {
   const target = document.createElement('div');
   target.className = 'window-resize-edge';
   target.dataset.resizeEdge = edge;
@@ -1491,7 +1695,7 @@ function windowFrame() {
 function placeWindowResizeTargets() {
   const r = windowFrame();
   if (!Number.isFinite(r.left)) return;
-  for (const target of document.querySelectorAll('.window-resize-edge:not(.resize-grip)')) {
+  for (const target of document.querySelectorAll('.window-resize-edge')) {
     const edge = target.dataset.resizeEdge,
       corner = edge.includes('-'),
       size = corner ? 12 : 7;
@@ -1503,7 +1707,7 @@ function placeWindowResizeTargets() {
     const side = document.body.dataset.view === 'listen' ? 4 : width;
     if (!corner) {
       if (edge === 'left') x = Math.max(0, r.left - side);
-      if (edge === 'right') x = Math.min(innerWidth - side, r.right);
+      if (edge === 'right') x = Math.min(innerWidth - room.right - side, r.right);
     }
     const y = edge.includes('bottom') ? r.bottom - height : edge === 'left' || edge === 'right' ? r.top + 12 : r.top;
     Object.assign(target.style, {
@@ -1556,11 +1760,11 @@ function queueResize(state) {
   const left = state.edge.includes('left'),
     top = state.edge.includes('top');
   const width = Math.max(
-    760,
+    760 + room.left + room.right,
     Math.min(10000, state.width + (left ? -state.dx : state.edge.includes('right') ? state.dx : 0)),
   );
   const height = Math.max(
-    560,
+    560 + room.top + room.bottom,
     Math.min(10000, state.height + (top ? -state.dy : state.edge.includes('bottom') ? state.dy : 0)),
   );
   state.next =
@@ -1789,7 +1993,12 @@ for (const el of [...document.querySelectorAll('.splitter'), ...sideGrips]) {
 }
 addEventListener('resize', () => applyLayout(...layout));
 new ResizeObserver(placeSideGrips).observe(listenPage);
-new MutationObserver(placeSideGrips).observe(document.body, { attributes: true, attributeFilter: ['data-view'] });
+// Runs before the next paint, so Listen opens at its saved sizes instead of
+// jumping to them on the first state update.
+new MutationObserver(() => {
+  if (current?.options) renderReadingLayout(current.options);
+  placeSideGrips();
+}).observe(document.body, { attributes: true, attributeFilter: ['data-view'] });
 function renderReadingLayout(options) {
   for (const key of ['transcript_font_size', 'answer_font_size']) if (!pending.has(key)) applyFont(key, options[key]);
   if (splitting || pending.has('listen_layout') || document.body.dataset.view !== 'listen') return;
@@ -1821,12 +2030,11 @@ function updateHalo() {
   const strength = (0.25 + 0.65 * Math.min(1, see * 1.3)).toFixed(2);
   const halo = light ? `rgba(0,0,0,${strength})` : `rgba(255,255,255,${strength})`;
   document.documentElement.style.setProperty('--listen-halo', halo);
-  // Button backing: contrasts with the text color, absent at the default transparency.
-  const backing = Math.max(0, Math.min(0.85, (see - 0.15) * 1.5)).toFixed(2);
-  document.documentElement.style.setProperty(
-    '--listen-key',
-    light ? `rgba(24,24,27,${backing})` : `rgba(250,250,250,${backing})`,
-  );
+  // Control outline: contrasts with the text color, absent at the default transparency.
+  const edge = Math.max(0, Math.min(0.85, (see - 0.15) * 1.5)).toFixed(2);
+  const outline = `drop-shadow(0 0 1px ${light ? `rgba(24,24,27,${edge})` : `rgba(250,250,250,${edge})`})`;
+  document.documentElement.style.setProperty('--listen-control-outline', edge > 0 ? `${outline} ${outline}` : 'none');
+  document.body.dataset.seeThrough = see > 0.5 ? '1' : '0';
   // The outline is optional: off by default.
   document.documentElement.style.setProperty(
     '--listen-shadow',
@@ -1844,6 +2052,30 @@ function applyToggle(id, value) {
   button.dataset.state = t(on ? 'On' : 'Off');
   if (id === 'listen_text_outline') updateHalo();
 }
+// Context has its own transparency; it starts solid because it covers reading text.
+function applyContextTransparency(value) {
+  const amount = Math.max(0, Math.min(99, Number(value) || 0));
+  $('context_transparency').value = amount;
+  $('context-transparency-value').textContent = amount + '%';
+  document.documentElement.style.setProperty('--context-alpha', String(1 - amount / 100));
+  document.body.dataset.contextClear = amount ? '1' : '0';
+}
+$('context_transparency').addEventListener('input', (event) => applyContextTransparency(event.target.value));
+$('context_transparency').addEventListener('change', (event) =>
+  save('context_transparency', event.target.value).catch(() => {}),
+);
+// Lock size: the window and its panels keep their size; moving still works.
+function applyLock(on) {
+  document.body.dataset.lockSize = on ? '1' : '0';
+  $('lock-size').setAttribute('aria-checked', String(on));
+  $('lock-size').dataset.state = t(on ? 'On' : 'Off');
+  scheduleShape();
+}
+$('lock-size').onclick = () => {
+  const on = document.body.dataset.lockSize !== '1';
+  applyLock(on);
+  save('lock_size', on ? '1' : '0').catch(() => {});
+};
 document.querySelectorAll('[data-toggle]').forEach(
   (el) =>
     (el.onclick = () => {

@@ -327,10 +327,10 @@ class AnswerJobs:
             available = choices(provider, identity_model, getattr(self, 'codex_capabilities', {}))[2:]
             effort = next((level for level in ('关闭', 'none', 'minimal', 'low') if level in available), '自动')
         if provider == providers.ANTIGRAVITY:
-            from antigravity_support import quick_effort, resolve_model
+            from antigravity_support import automatic_effort, resolve_model
 
-            if effort == '自动' and not reasoning:
-                effort = quick_effort(identity_model)
+            if effort == '自动':
+                effort = automatic_effort(identity_model, reasoning)
             try:
                 options['antigravity_model'] = resolve_model(identity_model, effort)
             except ValueError as exc:

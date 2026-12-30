@@ -44,6 +44,7 @@ from answer_jobs import AnswerJobs
 from cli_models import CliModels
 from hotkey_settings import HotkeySettings
 from reasoning_support import ReasoningState, parameters as reasoning_parameters
+from provider_scan import ProviderScan
 from screenshot_context import Screenshots
 from session_control import SessionControl
 from settings_state import SettingsState, SAVED_LAYOUT_KEYS
@@ -60,6 +61,7 @@ from meeting_assistance import MeetingAssistance
 
 class App(
     MeetingAssistance,
+    ProviderScan,
     Screenshots,
     SessionControl,
     SpeedTestUI,
@@ -181,6 +183,7 @@ class App(
         from caption_models import CaptionModels
 
         self.caption_models = CaptionModels(self)
+        self.init_provider_scan()
         self.update_provider()
         self.init_sessions()
         self.init_screenshots()
@@ -237,10 +240,13 @@ class App(
     def first_catalog_load(self, provider):
         """True once per provider and key, while its full model catalog has not been read."""
         if providers.is_cli(provider):
-            identity, missing = provider, provider not in self.cli_catalogs
+            identity = provider
+            missing = provider not in self.cli_catalogs or provider in self.catalog_stale
         else:
             identity = self.model_catalog_key(provider)
-            missing = identity not in self.discovered_models and bool(identity[1] or provider == providers.LM_STUDIO)
+            missing = (identity not in self.discovered_models or identity in self.catalog_stale) and bool(
+                identity[1] or provider == providers.LM_STUDIO
+            )
         if not missing or identity in self.catalogs_requested:
             return False
         self.catalogs_requested.add(identity)
@@ -752,7 +758,9 @@ class App(
             provider, catalog_key, models, error = text
             self.refresh_busy = False
             if not error:
-                self.discovered_models[catalog_key] = models
+                self.keep_catalog(catalog_key, models)
+            else:
+                self.catalog_errors[provider] = '刷新失败：' + error
             if provider == self.api_editing and catalog_key == self.model_catalog_key(provider):
                 if error:
                     self.key_status.set('刷新失败：' + error)
@@ -763,6 +771,14 @@ class App(
                 self.refresh_pending = False
                 if self.provider.get() in API_PROVIDERS:
                     self.refresh_models()
+        elif kind == 'catalog_loaded':
+            provider, catalog_key, models, error = text
+            self.catalog_loading.discard(provider)
+            if error:
+                self.catalog_errors[provider] = '刷新失败：' + error
+            else:
+                self.keep_catalog(catalog_key, models)
+                self.filter_models()
         elif kind == 'key_check':
             revision, message = text
             self.check_busy = False
@@ -782,6 +798,7 @@ class App(
                 ]
                 for item in text
             }
+            self.catalog_cache.update(providers.CODEX, levels=self.codex_capabilities)
             self.update_reasoning()
         elif kind == 'speed_models':
             self.receive_speed_models(text)

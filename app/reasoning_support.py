@@ -16,7 +16,9 @@ def choices(provider, model, codex_caps=None):
             + (['max'] if model in ('muse-spark-1.3', 'muse-wonder-1.0') else [])
         )
     if provider == providers.ANTIGRAVITY:
-        return base + ['low', 'medium', 'high']
+        from antigravity_support import effort_levels
+
+        return base + effort_levels(model)
     if provider in (providers.CLAUDE, providers.KIRO):
         return base + ['low', 'medium', 'high', 'xhigh', 'max']
     if provider == providers.CODEX:

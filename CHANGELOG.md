@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- Remove the dark edge around the panels, and let Listen buttons turn see-through with them. A thin outline keeps their text and icons readable.
+- Fade Background blur in gradually. It used to jump to a full blur at 1% and barely change after that.
+- Choose any open window or screen from the Capture button. The window in use is preselected.
+- Drag Context outside the listening panels, and give it its own transparency. It stays in place when the listening panels move.
+- Add Lock size to the Layout menu, and remove the visible resize grip and side bars. Edges and corners still resize.
+- Open Listen at its saved panel sizes instead of jumping to them later.
+- Show Cancel answers only while an answer is running, and numbered cancel buttons only when there are several.
+- Offer the providers found on this computer: installed tools, LM Studio, and API providers with a saved key. Preferences → Model list shows or hides providers and individual models.
+- Switch the model, effort and status as soon as the provider changes. The model ID field appears only for a custom model.
+- List each Antigravity model once and choose its level with Reasoning effort. Automatic uses low for quick answers and high for reasoning and coding.
+- Show the model lists read last time at once, then check them in the background.
+- List usage only for providers that have been used.
+
 ## 1.0.10
 
 - Always show the folder page in Setup, including when updating. Choosing another folder moves the app there and removes the old copy; settings and sessions are kept.

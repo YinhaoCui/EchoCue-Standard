@@ -19,6 +19,322 @@ class AddedToolsTests(unittest.TestCase):
         self.page.evaluate("view('settings')")
         self.page.evaluate('name => showSection(name)', section)
 
+    def test_listen_controls_turn_see_through_with_the_panel(self):
+        # The strongest background alpha of any visible control outside the menus.
+        strongest = """amount => {
+            const s = $('listen_transparency');
+            s.value = amount;
+            s.dispatchEvent(new Event('input'));
+            const pen = Object.assign(document.createElement('canvas'), {width: 1, height: 1}).getContext('2d');
+            return Math.max(...[...document.querySelectorAll('.listen-page :is(button, .meter, #model-badge)')]
+                .filter(el => el.getClientRects().length && !el.closest('.menu, #context-drawer'))
+                .map(el => {
+                    pen.clearRect(0, 0, 1, 1);
+                    pen.fillStyle = getComputedStyle(el).backgroundColor;
+                    pen.fillRect(0, 0, 1, 1);
+                    return pen.getImageData(0, 0, 1, 1).data[3] / 255;
+                }));
+        }"""
+        self.page.add_style_tag(content='* { transition: none !important }')
+        self.assertEqual(self.page.evaluate(strongest, 12), 1)  # the main button stays solid by default
+        self.assertLess(self.page.evaluate(strongest, 99), 0.2)
+        outline = "getComputedStyle(document.querySelector('#pause')).filter"
+        self.assertIn('drop-shadow', self.page.evaluate(outline))
+        self.page.evaluate(strongest, 12)
+        self.assertEqual(self.page.evaluate(outline), 'none')
+
+    def test_context_can_be_dragged_outside_the_listening_panels(self):
+        # The app runs in a frame that stands in for the native window on a desktop.
+        page = self.page
+        page.set_viewport_size(dict(width=1900, height=1000))
+        url = page.evaluate('location.origin') + '/#' + listen.TOKEN
+        page.goto(url.split('/#')[0] + '/style.css')
+        page.evaluate(
+            """url => {
+            document.documentElement.innerHTML = '<body style="margin:0;background:#fff"></body>';
+            const frame = document.createElement('iframe');
+            frame.name = 'app';
+            frame.src = url;
+            frame.style.cssText = 'position:fixed;border:0;left:300px;top:100px;width:1000px;height:700px';
+            document.body.append(frame);
+        }""",
+            url,
+        )
+        page.wait_for_function("!!frames[0]?.document.querySelector('#context-toggle')?.onclick")
+        app = page.frame(name='app')
+        app.wait_for_function("typeof current !== 'undefined' && !!current?.native")
+        app.evaluate("""() => {
+            window.asked = [];
+            window.moved = [];
+            const frame = window.frameElement;
+            window.pywebview = {api: {
+                shape: () => Promise.resolve(true),
+                main_moved: (...a) => { moved.push(a.slice(0, 4)); return Promise.resolve(true); },
+                drag: (...a) => { window.nativeDrag = a; return Promise.resolve(); },
+                room_limit: () => Promise.resolve({left: 300, top: 100, right: 600, bottom: 200}),
+                room: (left, top, right, bottom) => {
+                    asked.push([left, top, right, bottom]);
+                    Object.assign(frame.style, {left: 300 - left + 'px', top: 100 - top + 'px',
+                        width: 1000 + left + right + 'px', height: 700 + top + bottom + 'px'});
+                    return new Promise(done => setTimeout(() => done(true), 30));
+                },
+            }};
+            view('listen');
+        }""")
+        app.click('#context-toggle')
+        answer, drawer = app.locator('.answer-panel'), app.locator('#context-drawer')
+        before = answer.bounding_box()  # in desktop coordinates
+
+        def drag(dx, dy):
+            box = app.locator('#context-drawer .section-title').bounding_box()
+            x, y = box['x'] + 100, box['y'] + 12
+            page.mouse.move(x, y)
+            page.mouse.down()
+            page.mouse.move(x + dx / 2, y + dy / 2, steps=5)
+            page.wait_for_timeout(200)
+            page.mouse.move(x + dx, y + dy, steps=5)
+            page.mouse.up()
+            page.wait_for_timeout(300)
+
+        start = drawer.bounding_box()
+        drag(560, 60)  # past the right edge
+        self.assertAlmostEqual(drawer.bounding_box()['x'], start['x'] + 560, delta=2)
+        self.assertEqual(answer.bounding_box(), before)
+        start = drawer.bounding_box()
+        drag(20 - start['x'], 0)  # all the way to the left edge of the desktop
+        self.assertAlmostEqual(drawer.bounding_box()['x'], 20, delta=2)
+        self.assertEqual(answer.bounding_box(), before)
+        # The window changed once, as Context opened: a change during a drag shows as a flash.
+        self.assertEqual(app.evaluate('asked'), [[300, 100, 600, 200]])
+        # Dropped across the listening area's edges, its title still takes the pointer.
+        for corner in ('top-left', 'top-right', 'bottom-left'):
+            edge = app.locator(f'[data-resize-edge="{corner}"]').bounding_box()
+            title = app.locator('#context-drawer .section-title').bounding_box()
+            drag(edge['x'] - title['x'] - 100, edge['y'] - title['y'] - 8)
+            self.assertTrue(
+                app.evaluate(
+                    '''name => { const r = document.querySelector(`[data-resize-edge="${name}"]`).getBoundingClientRect();
+                    return !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).closest('#context-drawer'); }''',
+                    corner,
+                ),
+                corner,
+            )
+        drag(20 - drawer.bounding_box()['x'], 0)
+        # Moving the listening area leaves Context where it is, and never moves the window.
+        still = drawer.bounding_box()
+        grip = app.locator('.listen-toolbar').bounding_box()
+        x, y = grip['x'] + grip['width'] / 2 + 60, grip['y'] + grip['height'] / 2
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + 150, y + 60, steps=5)
+        page.mouse.up()
+        page.wait_for_timeout(200)
+        now = answer.bounding_box()
+        self.assertEqual((now['x'], now['y']), (before['x'] + 150, before['y'] + 60))
+        self.assertEqual(drawer.bounding_box(), still)
+        self.assertEqual(
+            app.evaluate('[asked.length, moved.at(-1), window.nativeDrag]'), [1, [450, 160, 450, 140], None]
+        )
+        page.mouse.move(x + 150, y + 60)
+        page.mouse.down()
+        page.mouse.move(x, y, steps=5)
+        page.mouse.up()
+        page.wait_for_timeout(200)
+        self.assertEqual(answer.bounding_box(), before)
+        # Off the edge of the screen the whole window is carried on, held at the point that was grabbed.
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(-60, y, steps=8)
+        app.wait_for_function('window.nativeDrag')
+        page.mouse.up()
+        self.assertEqual(app.evaluate('nativeDrag'), [x - 300, y - 100, 1])
+        page.wait_for_timeout(500)
+        self.assertEqual(app.evaluate('room.left + room.right'), 900)  # room is made again
+        drag(20 - drawer.bounding_box()['x'], 0)
+        # Closing gives the space back, and Context reopens where it was.
+        app.click('#context-close')
+        app.wait_for_function('SIDES.every(side => room[side] === 0)')
+        self.assertEqual(app.evaluate('asked.at(-1)'), [0, 0, 0, 0])
+        self.assertEqual(answer.bounding_box(), before)
+        app.click('#context-toggle')
+        page.wait_for_timeout(400)
+        self.assertAlmostEqual(drawer.bounding_box()['x'], 20, delta=2)
+        app.click('#context-reset')
+        page.wait_for_timeout(200)
+        self.assertAlmostEqual(drawer.bounding_box()['x'], before['x'] + before['width'] - 8 - 560, delta=2)
+        self.assertEqual(answer.bounding_box(), before)
+
+    def test_lock_size_stops_every_resize_target(self):
+        self.page.evaluate('''() => { window.asked = []; window.pywebview = {api: {
+            shape: layout => { window.layoutNow = layout; return Promise.resolve(true); },
+            resize: (...rect) => { asked.push(rect); return Promise.resolve(true); },
+        }}; lastShape = ''; scheduleShape(); }''')
+        targets = self.page.locator('.side-grip, #listen > .splitter, .window-resize-edge')
+        shown = lambda: targets.evaluate_all(
+            "els => els.filter(el => el.checkVisibility({visibilityProperty: true})).length"
+        )
+        self.assertGreater(shown(), 10)
+        self.page.wait_for_function('window.layoutNow?.rects.length > 10')
+        self.page.click('#layout-button')
+        self.page.click('#lock-size')
+        self.wait_option('lock_size', '1')
+        self.assertEqual(shown(), 0)
+        self.page.keyboard.press('Escape')
+        self.page.wait_for_function('window.layoutNow.rects.length < 10')
+        before = self.page.locator('.answer-panel').bounding_box()
+        self.page.mouse.move(before['x'] - 2, before['y'] + 100)
+        self.page.mouse.down()
+        self.page.mouse.move(before['x'] + 80, before['y'] + 100, steps=3)
+        self.page.mouse.up()
+        self.assertEqual(self.page.locator('.answer-panel').bounding_box(), before)
+        self.assertEqual(self.page.evaluate('asked'), [])
+        self.page.click('#layout-button')
+        self.page.click('#lock-size')
+        self.wait_option('lock_size', '0')
+        self.assertGreater(shown(), 10)
+
+    def test_context_has_its_own_transparency(self):
+        self.page.click('#context-toggle')
+        background = "getComputedStyle(document.querySelector('#context-drawer')).backgroundColor"
+        panel = "getComputedStyle(document.querySelector('.answer-panel')).backgroundColor"
+        before = self.page.evaluate(panel)
+        self.assertEqual(self.page.evaluate(background), 'rgb(24, 24, 27)')
+        self.page.click('#layout-button')
+        self.page.fill('#context_transparency', '60')
+        self.wait_option('context_transparency', '60')
+        self.assertEqual(self.page.evaluate(background), 'rgba(24, 24, 27, 0.4)')
+        self.assertEqual(self.page.evaluate(panel), before)
+
+    def test_listen_opens_at_its_saved_sizes(self):
+        self.page.evaluate("view('settings')")
+        with self.bridge.lock:
+            self.bridge.state['options']['listen_layout'] = '0,386,900,1000,1000'
+            self.bridge.publish()
+        self.page.wait_for_function("current.options.listen_layout.startsWith('0,386')")
+        widths = '''() => new Promise(done => { view('listen'); requestAnimationFrame(() => done(
+            ['.listen-toolbar', '.transcript-panel', '.answer-panel'].map(s => document.querySelector(s).offsetWidth))); })'''
+        self.assertEqual(self.page.evaluate(widths), [900, 1000, 1000])
+
+    def test_providers_shown_can_be_chosen_and_unused_usage_is_hidden(self):
+        def row(name, found, key, shown, current=False, chosen=False):
+            return dict(name=name, found=found, key=key, shown=shown, current=current, chosen=chosen)
+
+        with self.bridge.lock:
+            self.bridge.state.update(
+                providers=['DeepSeek'],
+                usage='',
+                provider_list=[
+                    row('Codex', False, False, False),
+                    row('Gemini', False, True, False),
+                    row('DeepSeek', True, True, True, current=True),
+                ],
+            )
+            self.bridge.publish()
+        self.settings('models')
+        self.page.wait_for_function("document.querySelectorAll('#provider-rows input').length === 3")
+        self.assertFalse(self.page.is_visible('#usage-card'))
+        self.settings('preferences')
+        self.page.click('#model-manager summary')
+        box = self.page.locator('#provider-rows input')
+        self.assertEqual([box.nth(n).is_checked() for n in range(3)], [False, False, True])
+        self.assertTrue(box.nth(2).is_disabled())
+        self.assertIn('No API key', self.page.text_content('#provider-rows'))
+        box.nth(1).check()
+        self.wait_option('provider_visibility', '{"Gemini":"1"}')
+        # Opening a provider lists its models; the one in use cannot be hidden.
+        self.bridge.panel_answers['provider_models'] = dict(
+            ok=True,
+            result=dict(models=[dict(id=m, shown=True) for m in ('deepseek-chat', 'deepseek-reasoner', 'x')]),
+        )
+        self.page.locator('.provider-row button').nth(2).click()
+        models = self.page.locator('#provider-models input')
+        models.nth(2).wait_for()
+        self.assertEqual([models.nth(n).is_disabled() for n in range(3)], [True, False, False])
+        # The rest of the list arrives by itself.
+        self.bridge.panel_answers['provider_models']['result']['models'].append(dict(id='late', shown=True))
+        with self.bridge.lock:
+            self.bridge.state['provider_list'][2]['models'] = 4
+            self.bridge.publish()
+        models.nth(3).wait_for()
+        self.bridge.panel_answers['provider_models']['result']['models'].pop()
+        with self.bridge.lock:
+            self.bridge.state['provider_list'][2]['models'] = 3
+            self.bridge.publish()
+        self.page.wait_for_function("document.querySelectorAll('#provider-models input').length === 3")
+        models.nth(1).uncheck()
+        self.wait_option('hidden_models', '{"DeepSeek":["deepseek-reasoner"]}')
+        self.page.click('#provider-models button:has-text("Hide all")')
+        self.wait_option('hidden_models', '{"DeepSeek":["deepseek-reasoner","x"]}')
+        self.page.click('#provider-auto')
+        self.wait_option('hidden_models', '')
+        self.settings('usage-settings')
+        self.assertFalse(self.page.is_visible('#quota-refresh'))
+        self.assertTrue(self.page.is_visible('#balance-DeepSeek'))
+        self.assertFalse(self.page.is_visible('#balance-Kimi'))
+
+    def test_switching_provider_switches_its_models_at_once(self):
+        catalogs = {'DeepSeek': ['deepseek-chat', 'deepseek-reasoner'], 'Kiro（本机登录）': ['auto', 'claude-x']}
+
+        def switch(name):
+            with self.bridge.lock:
+                self.bridge.state.update(provider=name, model=catalogs[name][0], models=catalogs[name])
+                self.bridge.publish()
+
+        self.settings('models')
+        picker, custom = self.page.locator('#model-picker'), self.page.locator('#model')
+        self.assertFalse(custom.is_visible())
+        # The app answers once, while the choice is still pending, and says nothing more.
+        self.page.focus('#model-picker')
+        self.page.evaluate('''() => { const el = $('provider'); el.value = 'Kiro（本机登录）';
+            el.dispatchEvent(new Event('change')); }''')
+        self.assertTrue(picker.is_disabled())
+        switch('Kiro（本机登录）')
+        self.page.wait_for_function("$('model-picker').value === 'auto'", timeout=450)
+        self.assertTrue(picker.is_enabled())
+        self.assertNotIn('deepseek-chat', picker.inner_text())
+        # A model of its own: the ID field opens, and the list keeps showing it afterwards.
+        self.page.evaluate('''() => { const el = $('model-picker'); el.value = CUSTOM_MODEL;
+            el.dispatchEvent(new Event('change')); }''')
+        self.assertTrue(custom.is_visible())
+        custom.fill('my-model')
+        custom.press('Tab')
+        self.page.wait_for_function("!pending.has('model')")
+        with self.bridge.lock:
+            self.assertEqual(self.bridge.commands[-1], dict(action='settings', values=dict(model='my-model')))
+            self.bridge.state['model'] = 'my-model'
+            self.bridge.publish()
+        self.page.wait_for_function("current.model === 'my-model'")
+        self.assertTrue(custom.is_visible())
+        # Thinking off makes the effort meaningless, so its row goes away.
+        effort = self.page.locator('#effort')
+        for policy, efforts, shown in (('自动', 3, True), ('关闭', 3, False), ('自动', 2, False)):
+            with self.bridge.lock:
+                self.bridge.state['options']['thinking_policy'] = policy
+                self.bridge.state['efforts'] = ['自动', '服务默认', 'low'][:efforts]
+                self.bridge.publish()
+            self.page.wait_for_function(
+                '([p, n]) => current.options.thinking_policy === p && current.efforts.length === n',
+                arg=[policy, efforts],
+            )
+            self.assertEqual(effort.is_visible(), shown)
+
+    def test_cancel_buttons_follow_the_running_answers(self):
+        cancel = self.page.locator('[data-action="cancel"]')
+        single = self.page.locator('#active-jobs button')
+
+        def running(*ids):
+            jobs = [dict(id=i, done=i not in ids, state='', elapsed=0, span=[0, 0]) for i in (1, 2)]
+            with self.bridge.lock:
+                self.bridge.state['jobs'] = jobs
+                self.bridge.publish()
+            self.page.wait_for_function('n => current.jobs.filter(j => !j.done).length === n', arg=len(ids))
+            return cancel.is_visible(), single.count()
+
+        self.assertFalse(cancel.is_visible())
+        self.assertEqual(running(1), (True, 0))
+        self.assertEqual(running(1, 2), (True, 2))
+        self.assertEqual(running(), (False, 0))
+
     def test_shortcut_fields_record_the_keys_that_are_pressed(self):
         self.settings('shortcuts')
         field = self.page.locator('#hotkey-hotkey')

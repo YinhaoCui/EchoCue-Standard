@@ -313,6 +313,7 @@ class GlassBridge:
         from usage_ui import usage_lines
         from reasoning_support import choices
 
+        model_status, model_refresh = a.answer_model_status()
         usage_key = (
             getattr(a.token_ledger, 'version', None),
             len(a.token_ledger.rows),
@@ -327,14 +328,15 @@ class GlassBridge:
             meeting=a.meeting_state() if hasattr(a, 'scenes') else {},
             speaker_note=getattr(getattr(a, 'live', None), 'speaker_note', ''),
             language=a.locale.language,
-            providers=providers.NAMES,
+            providers=a.shown_providers() if hasattr(a, 'shown_providers') else providers.NAMES,
+            provider_list=a.provider_list() if hasattr(a, 'provider_list') else [],
             provider=provider,
             model=model,
-            models=a.cli_models() if cli else list(a.model_choices),
+            models=a.visible_models(provider, a.cli_models() if cli else a.model_choices, model),
             caption_translation=a.caption_models.state(),
-            model_status=a.locale.t(
-                a.cli_model_note.get() if cli else a.model_catalog_note() + ' ' + a.key_status.get()
-            ),
+            model_status=model_status,
+            model_refresh=model_refresh,
+            models_loaded=a.catalog_size(provider) is not None,
             efforts=choices(provider, model, a.codex_capabilities),
             effort=a.reasoning_selection.get(),
             cli=cli,
@@ -389,8 +391,10 @@ class GlassBridge:
                     kimi=a.locale.t(getattr(a, 'kimi_balance_text', '')),
                     busy=getattr(a, 'quota_busy', False),
                     balances=list(getattr(a, 'balance_busy', [])),
-                    models=a.locale.t(a.token_ledger.summary()),
-                    legacy=a.locale.t(a.usage_ledger.summary()) if hasattr(a, 'usage_ledger') else '',
+                    models=a.locale.t(a.token_ledger.summary()) if a.token_ledger.rows or a.token_ledger.error else '',
+                    legacy=a.locale.t(a.usage_ledger.summary())
+                    if hasattr(a, 'usage_ledger') and (a.usage_ledger.data['models'] or a.usage_ledger.load_error)
+                    else '',
                 ),
             ),
             jobs=presentation_jobs(a),
@@ -649,6 +653,8 @@ class GlassBridge:
                 a.status.set('当前没有等待翻译的已定稿文字。')
         elif action in ('quick_answer', 'save_scene', 'load_scene', 'delete_scene', 'finish_recap'):
             a.meeting_command(data)
+        elif action == 'scan_providers':
+            a.scan_providers()
         elif action == 'cancel':
             a.cancel_answer()
         elif action == 'cancel_job':
@@ -662,7 +668,7 @@ class GlassBridge:
         elif action == 'clear_context':
             a.clear_context()
         elif action == 'capture':
-            a.capture_screenshot()
+            a.capture_choice(data.get('kind'), data.get('target'))
         elif action == 'capture_screen':
             a.capture_screen(delay=3)
         elif action == 'analyze':
@@ -766,6 +772,10 @@ class GlassBridge:
                 result = a.terms
             elif op == 'save_terms':
                 result = a.save_terms(text)
+            elif op == 'provider_models':
+                result = a.managed_models(identity, retry=text == 'retry')
+            elif op == 'capture_targets':
+                result = a.capture_targets()
             elif op == 'export':
                 result = a.export_session(data.get('format'))
             else:

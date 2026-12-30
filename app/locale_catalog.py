@@ -201,6 +201,8 @@ Kimi 官方余额：尚未查询。|Kimi balance has not been checked.
 屏幕截图|Screen capture
 3 秒后截取鼠标所在屏幕，请切回目标内容并打开弹窗。|Capturing the monitor under the pointer in 3 seconds. Switch to the target and open the popup.
 正在截取鼠标所在屏幕…|Capturing the monitor under the pointer…
+正在截取所选屏幕…|Capturing the selected screen…
+所选窗口或屏幕已不可用，请重新选择。|That window or screen is no longer available. Choose again.
 屏幕截图超时，请重试。|Screen capture timed out. Try again.
 无法截取当前屏幕，请重试。|Could not capture the current monitor. Try again.
 上下文截图|Context screenshots
@@ -263,7 +265,7 @@ Coding 回答测速|Coding speed test
 Antigravity 模型目录|Antigravity model catalog
 从目录复制模型 ID，填入主窗口的回答模型。|Copy a model ID into the answer model field.
 目录读取失败，请检查该 CLI 的登录和网络；仍可手动输入模型 ID。|Catalog unavailable. Check CLI login and network, or enter a model ID manually.
-快速回答模式不改变此通道的模型档位；低思考档可能更快，但复杂问题推理能力可能下降。|Fast mode does not change this provider's model tier. Lower effort may be faster but less effective on complex tasks.
+思考强度为自动时，快速回答用低档，推理和 Coding 用高档。|With automatic effort, quick answers use the low level; reasoning and coding use the high level.
 账号目录没有当前模型同系列的低思考档；保留原模型，请在目录中选择其他模型测速。|No lower-effort variant of this model was found. The current model is retained; select another to test.
 正在运行|Running
 处理中|Processing

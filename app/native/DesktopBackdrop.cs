@@ -61,6 +61,7 @@ namespace EchoCue.Native {
   CompositionBackdropBrush backdrop;
   readonly List<CompositionObject> shapes=new List<CompositionObject>();
   float[] previousRectangles;
+  float opacity=1;
   public DesktopBackdrop(IntPtr window) {
    hwnd = window;
    try {
@@ -78,13 +79,28 @@ namespace EchoCue.Native {
    brush.SetSourceParameter("Desktop",backdrop);
    } catch { Dispose(); throw; }
   }
-  public void Update(float amount, float[] rectangles) {
-   root.IsVisible=amount>0;
-   if (amount <= 0) return;
-   brush.Properties.InsertScalar("Frost.BlurAmount",Math.Min(100,amount)*.4f);
+  // The host backdrop arrives already blurred by Windows, so light settings fade
+  // it in over the sharp desktop and only strong ones blur it further.
+  public void Update(float strength, float extraBlur, float[] rectangles) {
+   root.IsVisible=strength>0;
+   if (strength <= 0) return;
+   opacity=Math.Min(1,strength);
+   brush.Properties.InsertScalar("Frost.BlurAmount",extraBlur);
+   foreach(var item in shapes){var shown=item as SpriteVisual;if(shown!=null)shown.Opacity=opacity;}
    bool same=previousRectangles!=null && previousRectangles.Length==rectangles.Length;
    if(same)for(int i=0;i<rectangles.Length;i++)if(rectangles[i]!=previousRectangles[i]){same=false;break;}
    if(same)return;
+   // Moving or resizing the same panels keeps their visuals, so the blur never blinks.
+   if(previousRectangles!=null && previousRectangles.Length==rectangles.Length && shapes.Count==rectangles.Length/5*3) {
+    previousRectangles=(float[])rectangles.Clone();
+    for(int i=0,n=0;i+4<rectangles.Length;i+=5,n+=3) {
+     var visual=(SpriteVisual)shapes[n];var geometry=(CompositionRoundedRectangleGeometry)shapes[n+2];
+     visual.Size=geometry.Size=new Vector2(rectangles[i+2],rectangles[i+3]);
+     visual.Offset=new Vector3(rectangles[i],rectangles[i+1],0);
+     geometry.CornerRadius=new Vector2(rectangles[i+4]);
+    }
+    return;
+   }
    root.Children.RemoveAll();
    foreach(var item in shapes)item.Dispose();shapes.Clear();
    previousRectangles=(float[])rectangles.Clone();
@@ -96,7 +112,7 @@ namespace EchoCue.Native {
     var geometry=compositor.CreateRoundedRectangleGeometry();geometry.Size=visual.Size;
     geometry.CornerRadius=new Vector2(rectangles[i+4]);
     var clip=compositor.CreateGeometricClip(geometry);
-    visual.Clip=clip;visual.Brush=brush;
+    visual.Clip=clip;visual.Brush=brush;visual.Opacity=opacity;
     root.Children.InsertAtTop(visual);
     shapes.Add(visual);shapes.Add(clip);shapes.Add(geometry);
    }

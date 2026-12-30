@@ -384,6 +384,7 @@
   };
   $('context-reset').onclick = () => {
     for (const key of ['left', 'right', 'top', 'bottom', 'width', 'height']) contextDrawer.style[key] = '';
+    settleRoom();
     scheduleShape();
   };
   function show(open) {

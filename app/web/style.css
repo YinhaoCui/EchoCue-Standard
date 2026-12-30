@@ -6,6 +6,11 @@
 :root {
   /* Neutral surfaces (zinc). Listening panels use --listen-rgb, which the user can change. */
   --surface-rgb: 24, 24, 27;
+  /* Extra see-through window around the main area while Context sits outside it. */
+  --room-left: 0px;
+  --room-top: 0px;
+  --room-right: 0px;
+  --room-bottom: 0px;
   --listen-rgb: 24, 24, 27;
   --listen-alpha: 0.88;
   --listen-text: #ffffff;
@@ -32,7 +37,6 @@
   --r-md: 8px;
   --r-lg: 12px;
   --r-xl: 16px;
-  --shadow-panel: 0 0 0 1px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.25), 0 12px 32px rgba(0, 0, 0, 0.28);
   --shadow-menu: 0 0 0 1px rgba(0, 0, 0, 0.4), 0 4px 8px rgba(0, 0, 0, 0.25), 0 16px 40px rgba(0, 0, 0, 0.4);
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --mono: 'Cascadia Mono', 'Cascadia Code', Consolas, monospace;
@@ -60,6 +64,7 @@ body,
 }
 body {
   margin: 0;
+  padding: var(--room-top) var(--room-right) var(--room-bottom) var(--room-left);
 }
 [hidden] {
   display: none !important;
@@ -426,7 +431,7 @@ h2[data-icon]::before {
 
 /* ---------- Shell and surfaces ---------- */
 .shell {
-  height: 100vh;
+  height: calc(100vh - var(--room-top) - var(--room-bottom));
   max-width: 1440px;
   margin: auto;
   padding: 16px 20px;
@@ -439,9 +444,7 @@ h2[data-icon]::before {
   border-radius: var(--r-xl);
   background: rgba(var(--surface-rgb), 0.96);
   color: var(--text);
-  box-shadow:
-    inset 0 1px 0 var(--highlight),
-    var(--shadow-panel);
+  box-shadow: inset 0 1px 0 var(--highlight); /* no outer shadow: it would fall on the desktop */
 }
 /* Background choices only change panel paint, never the empty host area. */
 body[data-background='translucent'] .settings-page,
@@ -467,9 +470,7 @@ body[data-background='opaque'] .capsule {
   border-radius: var(--r-xl);
   border: 1px solid var(--border);
   background: rgba(var(--surface-rgb), 0.96);
-  box-shadow:
-    inset 0 1px 0 var(--highlight),
-    var(--shadow-panel);
+  box-shadow: inset 0 1px 0 var(--highlight); /* no outer shadow: it would fall on the desktop */
   cursor: grab;
   user-select: none;
 }
@@ -813,6 +814,37 @@ details[open] > summary::before {
   font-weight: 600;
   min-height: 44px;
 }
+/* Nothing used yet: no empty card. */
+.usage-card.no-usage {
+  display: none;
+}
+.provider-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.provider-row > label {
+  flex: 1;
+  min-width: 0;
+}
+.provider-row > button {
+  flex: none;
+}
+#provider-models label {
+  min-height: 34px;
+  padding: 4px 0;
+}
+#provider-models {
+  max-height: 320px;
+  margin: 4px 0 8px;
+  padding: 0 12px;
+  overflow: auto;
+  border-left: 2px solid var(--border-strong);
+}
+#provider-rows small {
+  margin-left: 8px;
+  color: var(--text-3);
+}
 .usage-card {
   padding-top: 12px;
 }
@@ -917,9 +949,16 @@ body[data-view='listen'] #context-drawer {
   color: var(--listen-text);
   border-color: color-mix(in srgb, var(--listen-text) 9%, transparent);
 }
-/* The drawer sits on top of large reading text, so it is always solid. */
+/* The drawer sits on top of large reading text, so it has its own transparency and starts solid. */
 body[data-view='listen'] #context-drawer {
-  background: rgb(var(--listen-rgb)) !important;
+  background: rgba(var(--listen-rgb), var(--context-alpha, 1)) !important;
+}
+/* See-through: no dark rim on the desktop, and an outline keeps the text readable. */
+body[data-context-clear='1'] #context-drawer {
+  box-shadow: none;
+  text-shadow:
+    0 0 1px var(--listen-halo),
+    0 0 3px var(--listen-halo);
 }
 /* Frosted follows the slider exactly; translucent lets a fifth more of the desktop through. */
 body[data-view='listen'][data-background='translucent'] .listen-page > .glass {
@@ -928,26 +967,49 @@ body[data-view='listen'][data-background='translucent'] .listen-page > .glass {
 body[data-view='listen'][data-background='opaque'] .listen-page > .glass {
   background: rgb(var(--listen-rgb)) !important;
 }
-/* --listen-key backs the controls as the panel turns see-through, so they never sit on bare desktop. */
 .listen-page button:not(.primary) {
   color: var(--listen-text);
   border-color: color-mix(in srgb, var(--listen-text) 9%, transparent);
-  background: color-mix(in srgb, var(--listen-text) 4%, var(--listen-key));
+  background: color-mix(in srgb, var(--listen-text) 4%, transparent);
 }
 .listen-page button:not(.primary):hover {
-  background: color-mix(in srgb, var(--listen-text) 9%, var(--listen-key));
+  background: color-mix(in srgb, var(--listen-text) 9%, transparent);
   border-color: color-mix(in srgb, var(--listen-text) 15%, transparent);
 }
 .listen-page .quiet:not(:hover),
 .reading-heading button:not(:hover),
 .listen-toolbar .icon-only:not(:hover) {
-  background: var(--listen-key);
+  background: transparent;
   border-color: transparent;
 }
 .listen-page select {
   background-color: rgba(0, 0, 0, 0.22);
   color: var(--listen-text);
   border-color: color-mix(in srgb, var(--listen-text) 10%, transparent);
+}
+
+/* Controls turn see-through with the panel. A thin outline, absent at the default
+   transparency, keeps their text and icons readable on a bare desktop. */
+.listen-page button:not(.primary, .menu button),
+.listen-page :is(.meter, #model-badge),
+body[data-see-through='1'] .listen-page .primary:not(.menu .primary) {
+  filter: var(--listen-control-outline, none);
+}
+/* Mostly see-through: no fills at all, so only the text and icons are outlined.
+   This includes the main button, a solid light key until then. */
+body[data-see-through='1'] .listen-page button:not(#pin.selected, .menu button) {
+  color: var(--listen-text);
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+body[data-see-through='1'] .listen-page button:not(#pin.selected, .menu button):hover {
+  background: color-mix(in srgb, var(--listen-text) 15%, transparent);
+}
+body[data-see-through='1'] .listen-page :is(#model-badge, .answer-button kbd span) {
+  color: var(--listen-text);
+  border-color: transparent;
+  background: transparent;
 }
 
 /* Toolbar */
@@ -998,6 +1060,9 @@ body[data-view='listen'][data-background='opaque'] .listen-page > .glass {
   flex: none;
 }
 .answer-button kbd {
+  /* Level with the label: this font's capitals sit higher in their line. */
+  position: relative;
+  top: 1px;
   display: inline-flex;
   gap: 3px;
   margin-left: 4px;
@@ -1006,13 +1071,12 @@ body[data-view='listen'][data-background='opaque'] .listen-page > .glass {
 .answer-button kbd span {
   font-family: var(--mono);
   font-size: 11px;
-  line-height: 16px;
-  padding: 0 5px;
+  line-height: 15px;
+  padding: 2px 5px 0;
   border-radius: var(--r-xs);
   color: color-mix(in srgb, var(--listen-text) 65%, transparent);
   background: color-mix(in srgb, var(--listen-text) 6%, transparent);
   border: 1px solid color-mix(in srgb, var(--listen-text) 10%, transparent);
-  border-bottom-width: 2px;
 }
 #model-badge {
   flex: 0 1 auto;
@@ -1028,11 +1092,11 @@ body[data-view='listen'][data-background='opaque'] .listen-page > .glass {
   font-family: var(--mono);
   font-size: 11px;
   color: color-mix(in srgb, var(--listen-text) 65%, transparent);
-  background: color-mix(in srgb, var(--listen-text) 5%, var(--listen-key));
+  background: color-mix(in srgb, var(--listen-text) 5%, transparent);
   border: 1px solid color-mix(in srgb, var(--listen-text) 8%, transparent);
 }
 #pin.selected {
-  background: color-mix(in srgb, var(--listen-text) 14%, var(--listen-key)) !important;
+  background: color-mix(in srgb, var(--listen-text) 14%, transparent) !important;
   border-color: color-mix(in srgb, var(--listen-text) 18%, transparent) !important;
 }
 @container (max-width:760px) {
@@ -1059,7 +1123,6 @@ body[data-view='listen'][data-background='opaque'] .listen-page > .glass {
   padding: 0 8px;
   flex: none;
   border-radius: var(--r-md);
-  background: var(--listen-key);
 }
 .meter i {
   width: 3px;
@@ -1297,7 +1360,8 @@ body[data-text-bold='1'] .listen-page .reading {
   outline: none;
   z-index: 20;
 }
-.side-grip::after {
+/* No visible bar: the pointer shape is the hint. Keyboard focus still shows one. */
+.side-grip:focus-visible::after {
   content: '';
   position: absolute;
   left: 50%;
@@ -1306,13 +1370,10 @@ body[data-text-bold='1'] .listen-page .reading {
   height: 32px;
   margin: -16px 0 0 -1.5px;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.16);
-  transition: background-color 0.15s var(--ease);
-}
-.side-grip:hover::after,
-.side-grip.dragging::after,
-.side-grip:focus-visible::after {
   background: rgba(255, 255, 255, 0.5);
+}
+body[data-lock-size='1'] :is(.side-grip, .splitter, .window-resize-edge) {
+  visibility: hidden;
 }
 
 /* ---------- Menus ---------- */
@@ -1331,6 +1392,22 @@ body[data-text-bold='1'] .listen-page .reading {
   color: var(--text);
   box-shadow: var(--shadow-menu);
   text-shadow: none;
+}
+/* The screenshot list opens beside whichever button asked for it. */
+#capture-menu {
+  position: fixed;
+  z-index: 70;
+  right: auto;
+  width: 320px;
+}
+#capture-menu button {
+  display: block;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+#capture-menu button.selected {
+  background: var(--pressed);
 }
 /* A fade at the bottom edge while more of the menu is below; gone at the end and when everything fits. */
 .menu::after {
@@ -1554,9 +1631,9 @@ body[data-text-bold='1'] .listen-page .reading {
 #context-drawer {
   position: absolute;
   z-index: 40;
-  top: 80px;
-  right: 24px;
-  bottom: 24px;
+  top: calc(var(--room-top) + 80px);
+  right: calc(var(--room-right) + 24px);
+  bottom: calc(var(--room-bottom) + 24px);
   width: min(560px, calc(100% - 48px));
   min-width: 320px;
   min-height: 220px;
@@ -1736,32 +1813,6 @@ body[data-text-bold='1'] .listen-page .reading {
 }
 .drawer-resize:hover {
   opacity: 0.9;
-}
-
-/* ---------- Window resize grip ---------- */
-.resize-grip {
-  position: fixed;
-  right: 4px;
-  bottom: 4px;
-  width: 16px;
-  height: 16px;
-  cursor: nwse-resize;
-  z-index: 60;
-  touch-action: none;
-  color: rgba(255, 255, 255, 0.35);
-  border-radius: var(--r-xs);
-  background: linear-gradient(
-    135deg,
-    transparent 0 50%,
-    currentColor 50% 57%,
-    transparent 57% 70%,
-    currentColor 70% 77%,
-    transparent 77% 90%,
-    currentColor 90%
-  );
-}
-.resize-grip:hover {
-  color: rgba(255, 255, 255, 0.7);
 }
 
 /* ---------- In-page popups (popups.js) ---------- */
@@ -2081,7 +2132,7 @@ body[data-text-bold='1'] .listen-page .reading {
   font-size: 12px;
 }
 .listen-page .answer-tabs button[aria-selected='false'] {
-  background: var(--listen-key);
+  background: transparent;
   border-color: transparent;
   color: color-mix(in srgb, var(--listen-text) 65%, transparent);
 }
@@ -2227,7 +2278,8 @@ body[data-text-bold='1'] .listen-page .reading {
 }
 .image-viewer {
   position: fixed;
-  inset: 12px;
+  inset: calc(var(--room-top) + 12px) calc(var(--room-right) + 12px) calc(var(--room-bottom) + 12px)
+    calc(var(--room-left) + 12px);
   z-index: 1000;
   display: flex;
   flex-direction: column;
@@ -2381,10 +2433,11 @@ dialog p {
   display: block;
   color: var(--text-3);
 }
-/* Invisible targets on every window edge. */
-.window-resize-edge:not(.resize-grip) {
+/* Invisible targets on every window edge. Context (40) stays above them: under them,
+   dragging its title across an edge would resize the window instead. */
+.window-resize-edge {
   position: fixed;
-  z-index: 60;
+  z-index: 35;
   touch-action: none;
   background: rgba(0, 0, 0, 0.004); /* one alpha step keeps the target clickable */
 }

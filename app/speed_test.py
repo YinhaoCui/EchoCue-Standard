@@ -134,7 +134,7 @@ class SpeedTestUI:
         return dict(
             provider=self.speed_provider.get(),
             model=self.speed_model.get(),
-            models=self.speed_catalog(self.speed_provider.get()),
+            models=self.visible_models(self.speed_provider.get(), self.speed_catalog(self.speed_provider.get())),
             effort=self.speed_effort.get(),
             efforts=choices(self.speed_provider.get(), self.speed_model.get(), self.codex_capabilities),
             mode=self.speed_mode.get(),
@@ -230,10 +230,8 @@ class SpeedTestUI:
         provider, catalog_key, models, error = value
         if not error:
             self.speed_catalogs[catalog_key] = models
-        if not error and models and provider == providers.ANTIGRAVITY:
-            from antigravity_support import set_model_catalog
-
-            set_model_catalog(models)
+        if not error and provider == providers.ANTIGRAVITY:
+            self.adopt_model_families()
         if self.speed_provider.get() != provider or catalog_key != self.speed_catalog_key(provider):
             return
         self.speed_status.set(

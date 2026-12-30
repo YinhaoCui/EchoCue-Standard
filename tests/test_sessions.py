@@ -154,6 +154,9 @@ class UITests(unittest.TestCase):
             patch.object(a, 'load_settings', return_value=getattr(self, 'initial_settings', {'ui_language': 'zh'})),
             patch.object(settings_state, 'load_settings', return_value={}),
             patch.object(a, 'save_settings'),
+            # Never read or write the model lists of the copy being tested from.
+            patch.object(a, 'SETTINGS_FILE', a.WORK / 'no-such-folder/settings.dpapi'),
+            patch('catalog_cache.atomic_write'),
             patch.object(a, 'Capture'),
             patch.object(a, 'TokenLedger'),
             patch.object(a.App, 'refresh_devices'),

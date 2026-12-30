@@ -1,5 +1,6 @@
 """Model catalogs for the local-login CLI providers."""
 
+import json
 import threading
 import tkinter as tk
 import providers
@@ -45,12 +46,13 @@ class CliModels:
     def default_cli_model(self):
         self.advanced[self.cli_key()].set('')
 
-    def refresh_cli_models(self):
-        provider = self.provider.get()
+    def refresh_cli_models(self, provider=None):
+        provider = provider or self.provider.get()
         if provider in self.cli_loading:
             return
         self.cli_loading.add(provider)
-        self.cli_model_note.set('正在读取账号模型目录…')
+        if provider == self.provider.get():
+            self.cli_model_note.set('正在读取账号模型目录…')
 
         def read():
             try:
@@ -66,16 +68,46 @@ class CliModels:
 
         threading.Thread(target=read, daemon=True).start()
 
+    def adopt_model_families(self):
+        """Move choices saved as Antigravity effort-level IDs (x-high) to their family (x)."""
+        from antigravity_support import effort_levels, family_of
+
+        provider = providers.ANTIGRAVITY
+        options = [self.cli_key(provider)]
+        if (self.advanced['caption_provider'].get() or self.provider.get()) == provider:
+            options.append('caption_model')
+        for option in options:
+            saved = self.advanced[option].get()
+            family = family_of(saved)
+            if family:
+                chosen = self.reasoning_settings.get(provider + '|' + saved)
+                if chosen:
+                    self.reasoning_settings.setdefault(provider + '|' + family, chosen)
+                self.advanced[option].set(family)
+        # A family is hidden when every one of its levels was.
+        try:
+            hidden = json.loads(self.advanced['hidden_models'].get() or '{}')
+        except ValueError:
+            return
+        old = hidden.get(provider, [])
+        families = {family_of(model) for model in old} - {''}
+        if families:
+            gone = [f for f in sorted(families) if all(f'{f}-{level}' in old for level in effort_levels(f))]
+            hidden[provider] = [model for model in old if not family_of(model)] + gone
+            from provider_scan import hidden_models_value
+
+            self.advanced['hidden_models'].set(hidden_models_value(json.dumps(hidden, ensure_ascii=False)))
+
     def receive_cli_models(self, result):
         provider, models, raw, error = result
         self.cli_loading.discard(provider)
         self.cli_catalog_text = ''
         if not error:
-            self.cli_catalogs[provider] = models
-        if not error and models and provider == providers.ANTIGRAVITY:
-            from antigravity_support import set_model_catalog
-
-            set_model_catalog(models)
+            self.keep_catalog(provider, models)
+        else:
+            self.catalog_errors[provider] = error
+        if not error and provider == providers.ANTIGRAVITY:
+            self.adopt_model_families()
         if self.provider.get() == provider:
             self.cli_model_note.set(
                 self.cli_row_note(provider, error or f'已读取 {len(models)} 个模型；可用权限以账号为准。')

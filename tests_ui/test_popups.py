@@ -77,25 +77,25 @@ class PopupTests(unittest.TestCase):
         asked('load_models')
         self.page.click('#model-picker')
         items = self.page.locator('.select-list button')
-        self.assertEqual(items.count(), 2)
+        self.assertEqual(items.count(), 3)  # the choose prompt, one model and a custom ID
         models = ['deepseek-chat'] + [f'model-{n}' for n in range(40)]
         with self.bridge.lock:
             self.bridge.state['models'] = models
             self.bridge.publish()
-        self.page.wait_for_function("document.querySelectorAll('.select-list button').length === 42")
+        self.page.wait_for_function("document.querySelectorAll('.select-list button').length === 43")
         self.assertEqual(self.page.locator('.select-list button.selected').text_content(), 'deepseek-chat')
         self.assertEqual(self.page.evaluate('document.activeElement.textContent'), 'deepseek-chat')
         box = self.page.locator('.select-list').bounding_box()
         self.assertLessEqual(box['y'] + box['height'], 760)
-        items.last.scroll_into_view_if_needed()
-        items.last.click()
+        items.nth(41).scroll_into_view_if_needed()
+        items.nth(41).click()
         self.wait_sent('model', 'model-39')
         # The picker keeps focus after a choice; a later list must still reach it.
         self.page.wait_for_timeout(700)
         with self.bridge.lock:
             self.bridge.state.update(model='model-39', models=[*models, 'late-model'])
             self.bridge.publish()
-        self.page.wait_for_function("document.querySelector('#model-picker').options.length === 43")
+        self.page.wait_for_function("document.querySelector('#model-picker').options.length === 44")
         self.assertEqual(self.page.input_value('#model-picker'), 'model-39')
         self.page.click('[data-section="audio"]')
         asked('load_caption_models')

@@ -204,7 +204,7 @@ python tools/package_release.py
 | `runtime/`、`vendor/` | 本地模型、运行资源与依赖 |
 | `data/`、`work/` | 本地数据与临时文件，不提交到仓库 |
 
-[Windows CI](https://github.com/YinhaoCui/EchoCue-Standard/actions/workflows/windows.yml) 在 `main` 推送、Pull Request 和手动触发时运行测试与构建。发布新版本时更新 `VERSION` 与对应的 `docs/releases/<version>.md`；`main` 构建通过后创建包含 ZIP、安装程序和 SHA-256 校验文件的 Release 草稿，已有 Release 保持不变；检查草稿后再发布。Pull Request 不发布版本。
+[Windows CI](https://github.com/YinhaoCui/EchoCue-Standard/actions/workflows/windows.yml) 仅在 `main` 上的 `VERSION` 变化（发布新版本）或手动触发时运行测试与构建。发布新版本时更新 `VERSION` 与对应的 `docs/releases/<version>.md`；`main` 构建通过后创建包含 ZIP、安装程序和 SHA-256 校验文件的 Release 草稿，已有 Release 保持不变；检查草稿后再发布。Pull Request 不发布版本。
 
 </details>
 

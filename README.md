@@ -215,7 +215,7 @@ A diagnostic log is written to `data/logs/ai-listener.log` (rotated at 1 MB, thr
 | `runtime/`, `vendor/` | Local models, runtime assets, and dependencies |
 | `data/`, `work/` | Local data and temporary files excluded from version control |
 
-[Windows CI](https://github.com/YinhaoCui/EchoCue-Standard/actions/workflows/windows.yml) tests and builds on pushes to `main`, pull requests, and manual dispatch. To publish, update `VERSION` and its `docs/releases/<version>.md`. After a successful `main` build, the workflow creates a draft release with the ZIP, installer and SHA-256 checksums; existing releases are left unchanged. Review the draft before publishing it. Pull requests never publish.
+[Windows CI](https://github.com/YinhaoCui/EchoCue-Standard/actions/workflows/windows.yml) tests and builds when `VERSION` changes on `main` (a new release) and on manual dispatch. To publish, update `VERSION` and its `docs/releases/<version>.md`. After a successful `main` build, the workflow creates a draft release with the ZIP, installer and SHA-256 checksums; existing releases are left unchanged. Review the draft before publishing it. Pull requests never publish.
 
 </details>
 

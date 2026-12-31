@@ -25,6 +25,41 @@ class SessionPanelPageTests(unittest.TestCase):
             self.page.wait_for_timeout(50)
         self.fail('not sent: ' + op)
 
+    def test_screenshot_button_offers_every_window_and_screen(self):
+        self.bridge.panel_answers['capture_targets'] = dict(
+            ok=True,
+            result=dict(
+                windows=[dict(id=11, title='Notes'), dict(id=22, title='<b>Slides</b>')],
+                screens=[dict(id=0, width=1920, height=1080), dict(id=1, width=2560, height=1440)],
+            ),
+        )
+        self.page.evaluate("view('listen')")
+        button, menu = self.page.locator('.listen-toolbar [data-action="capture"]'), self.page.locator('#capture-menu')
+
+        def sent():
+            with self.bridge.lock:
+                return [(c['kind'], c['target']) for c in self.bridge.commands if c.get('action') == 'capture']
+
+        for label, expected in (('<b>Slides</b>', ('window', 22)), ('Screen 2', ('screen', 1))):
+            button.click()
+            menu.wait_for(state='visible')
+            self.assertEqual(menu.locator('button').count(), 4)
+            menu.locator('button', has_text=label).click()
+            menu.wait_for(state='hidden')
+            self.page.wait_for_timeout(200)
+            self.assertEqual(sent()[-1], expected)
+        button.click()
+        menu.wait_for(state='visible')
+        self.page.keyboard.press('Escape')
+        self.assertTrue(menu.is_hidden())
+        self.assertEqual(len(sent()), 2)
+        button.click()  # the window in use is preselected
+        menu.wait_for(state='visible')
+        self.page.keyboard.press('Enter')
+        menu.wait_for(state='hidden')
+        self.page.wait_for_timeout(200)
+        self.assertEqual(sent()[2:], [('window', 11)])
+
     def test_sessions_restore_and_confirm_delete(self):
         saved = [dict(id='a', time='12-22 10:00', title='Planning <b>x</b>')]
         self.bridge.panel_answers['sessions'] = dict(ok=True, result=saved)

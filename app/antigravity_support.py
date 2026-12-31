@@ -32,15 +32,71 @@ _model_catalog = frozenset(
 )
 
 
+LEVELS = ('minimal', 'low', 'medium', 'high', 'xhigh', 'max')
+
+
+def _split(model):
+    """('gemini-x', 'high') for an ID that ends in an effort level, else (model, '')."""
+    family, _, suffix = model.rpartition('-')
+    return (family, suffix) if family and suffix in LEVELS else (model, '')
+
+
+def _group(models):
+    """{family: its levels, low to high} for models agy lists once per effort level."""
+    found = {}
+    for model in models:
+        family, level = _split(model)
+        if level:
+            found.setdefault(family, set()).add(level)
+    return {
+        family: tuple(level for level in LEVELS if level in levels)
+        for family, levels in found.items()
+        if len(levels) > 1
+    }
+
+
+_families = _group(_model_catalog)
+_listed = []  # the full list in agy's order, once read
+
+
+def full_catalog():
+    return list(_listed)
+
+
 def set_model_catalog(models):
-    global _model_catalog
+    """Remember agy's full list and return it with each effort-level family listed once."""
+    global _model_catalog, _families, _listed
+    _listed = list(models)
     _model_catalog = frozenset(models)
+    _families = _group(models)
+    return list(dict.fromkeys(family_of(model) or model for model in models))
+
+
+def family_of(model):
+    """The family an effort-level ID belongs to, or ''."""
+    family, level = _split(model.strip())
+    return family if level in _families.get(family, ()) else ''
+
+
+def effort_levels(model):
+    """Levels that exist for a model or family; the CLI's own three where the list cannot tell."""
+    model = model.strip()
+    family = model if model in _families else family_of(model)
+    if family:
+        return list(_families[family])
+    return [] if model in _model_catalog else ['low', 'medium', 'high']
 
 
 def resolve_model(model, effort):
+    """The exact agy model ID for a family (or ID) and an effort level."""
     model = model.strip()
-    family, _, suffix = model.rpartition('-')
-    if effort in ('low', 'medium', 'high') and suffix in ('low', 'medium', 'high') and suffix != effort:
+    if model in _families:
+        levels = _families[model]
+        if effort in LEVELS and effort not in levels:
+            raise ValueError('当前模型目录没有对应思考档位，请刷新 Antigravity 模型或选择服务默认。')
+        return model + '-' + (effort if effort in levels else 'medium' if 'medium' in levels else levels[0])
+    family, suffix = _split(model)
+    if effort in LEVELS and suffix and suffix != effort:
         candidate = family + '-' + effort
         if candidate not in _model_catalog:
             raise ValueError('当前模型目录没有对应思考档位，请刷新 Antigravity 模型或选择服务默认。')
@@ -48,9 +104,11 @@ def resolve_model(model, effort):
     return model
 
 
-def quick_effort(model):
-    family, _, suffix = model.strip().rpartition('-')
-    return 'low' if suffix in ('low', 'medium', 'high') and family + '-low' in _model_catalog else '自动'
+def automatic_effort(model, reasoning=False):
+    """The level 'automatic' stands for: low for quick answers, high for reasoning and coding."""
+    family = model.strip() if model.strip() in _families else family_of(model)
+    level = 'high' if reasoning else 'low'
+    return level if level in _families.get(family, ()) else '自动'
 
 
 def find_antigravity():

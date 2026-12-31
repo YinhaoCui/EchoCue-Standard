@@ -305,10 +305,105 @@
 
   window.sessionPanel = {
     open,
+    ask,
     render(s) {
       waiters.get(s.panel_result)?.();
       if (listing.textContent !== (s.cli_catalog || '')) listing.textContent = s.cli_catalog || '';
       catalog.hidden = !s.cli_catalog;
     },
   };
+
+  // Screenshot list: every open window and monitor, not only the last window used.
+  Object.assign(translations, {
+    'Take a screenshot of': '选择截图内容',
+    Windows: '窗口',
+    Screens: '屏幕',
+    Screen: '屏幕',
+    'No open windows. Restore a minimized window first.': '没有可截取的窗口。请先还原最小化的窗口。',
+  });
+  const shots = document.createElement('div');
+  shots.id = 'capture-menu';
+  shots.className = 'menu';
+  shots.hidden = true;
+  document.body.append(shots);
+  let opener = null;
+  function closeShots() {
+    if (shots.hidden) return;
+    shots.hidden = true;
+    opener?.setAttribute('aria-expanded', 'false');
+    scheduleShape();
+  }
+  const report = (error) => {
+    $('status').textContent = error.message;
+    noticeUntil = Date.now() + 8000;
+  };
+  async function shoot(kind, target) {
+    closeShots();
+    try {
+      if (window.contextEditor) await window.contextEditor.apply();
+      await command('capture', { kind, target });
+    } catch (error) {
+      report(error);
+    }
+  }
+  async function openShots(button) {
+    if (!shots.hidden && opener === button) return closeShots();
+    closeShots();
+    toggleMenu(null);
+    opener = button;
+    button.disabled = true;
+    try {
+      const { windows, screens } = await ask('capture_targets');
+      const heading = (text) => Object.assign(document.createElement('h3'), { textContent: t(text) });
+      const choice = (text, kind, id) => {
+        const item = Object.assign(document.createElement('button'), { type: 'button', textContent: text });
+        item.onclick = () => shoot(kind, id);
+        return item;
+      };
+      const none = document.createElement('p');
+      none.className = 'hint';
+      none.textContent = t('No open windows. Restore a minimized window first.');
+      shots.setAttribute('aria-label', t('Take a screenshot of'));
+      shots.replaceChildren(
+        heading('Windows'),
+        ...(windows.length ? windows.map((w) => choice(w.title, 'window', w.id)) : [none]),
+        heading('Screens'),
+        ...screens.map((s) =>
+          choice(`${t('Screen')}${language === 'zh' ? '' : ' '}${s.id + 1} · ${s.width} × ${s.height}`, 'screen', s.id),
+        ),
+      );
+      shots.hidden = false;
+      const at = button.getBoundingClientRect(),
+        below = innerHeight - at.bottom - 18,
+        above = at.top - 18,
+        down = below >= Math.min(260, above);
+      shots.style.maxHeight = Math.max(120, Math.min(480, down ? below : above)) + 'px';
+      shots.style.left = Math.max(8, Math.min(at.left, innerWidth - shots.offsetWidth - 8)) + 'px';
+      shots.style.top = (down ? at.bottom + 6 : at.top - 6 - shots.offsetHeight) + 'px';
+      button.setAttribute('aria-expanded', 'true');
+      // The window in use is listed first and preselected, so Enter captures it.
+      const first = shots.querySelector('button');
+      first?.classList.add('selected');
+      first?.focus();
+      scheduleShape();
+    } catch (error) {
+      report(error);
+    } finally {
+      button.disabled = false;
+    }
+  }
+  for (const button of document.querySelectorAll('[data-action="capture"]')) {
+    button.setAttribute('aria-haspopup', 'true');
+    button.setAttribute('aria-expanded', 'false');
+    button.onclick = () => openShots(button);
+  }
+  document.addEventListener('pointerdown', (event) => {
+    if (!event.target.closest('#capture-menu,[data-action="capture"]')) closeShots();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || shots.hidden) return;
+    closeShots();
+    opener?.focus();
+  });
+  addEventListener('resize', closeShots);
 })();

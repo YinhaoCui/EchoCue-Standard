@@ -1,5 +1,5 @@
 import unittest
-from desktop_backdrop import backdrop_parameters
+from desktop_backdrop import backdrop_parameters, blur_mix
 
 
 class DesktopBackdropTests(unittest.TestCase):
@@ -15,6 +15,10 @@ class DesktopBackdropTests(unittest.TestCase):
         self.assertEqual(
             backdrop_parameters(dict(view='listen', frost=25, frost_rects=[[0, 0, float('nan'), 10, 0]]), 1), (25, [])
         )
+
+    def test_blur_slider_changes_the_look_gradually(self):
+        self.assertEqual([blur_mix(n) for n in (0, 25, 50, 75, 100)], [(0, 0), (0.5, 0), (1, 0), (1, 20), (1, 40)])
+        self.assertLess(blur_mix(1)[0], 0.05)  # no jump to a full blur at the first step
 
     def test_transparency_does_not_change_blur_parameters(self):
         layout = dict(view='listen', frost=40, frost_rects=[[0, 0, 100, 100, 0]], transparency=1)

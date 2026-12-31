@@ -211,9 +211,39 @@ class LMDeltaTests(unittest.TestCase):
     def test_antigravity_effort_matches_verified_variant(self):
         self.assertEqual(agy.resolve_model('gemini-3.8-flash-high', 'low'), 'gemini-3.8-flash-low')
         self.assertEqual(agy.resolve_model('gemini-3.8-flash-high', '自动'), 'gemini-3.8-flash-high')
-        self.assertEqual(agy.quick_effort('gpt-oss-120b-medium'), '自动')
+        self.assertEqual(agy.automatic_effort('gpt-oss-120b-medium'), '自动')
         with self.assertRaises(ValueError):
             agy.resolve_model('gpt-oss-120b-medium', 'low')
+
+    def test_antigravity_lists_each_model_once_with_its_own_levels(self):
+        import providers
+        from reasoning_support import choices
+
+        before = agy._model_catalog
+        self.addCleanup(agy.set_model_catalog, before)
+        raw = [
+            'neon-low',
+            'neon-medium',
+            'neon-high',
+            'neon-xhigh',
+            'carbon-low',
+            'carbon-high',
+            'orchestrator',
+            'one-medium',
+        ]
+        self.assertEqual(agy.set_model_catalog(raw), ['neon', 'carbon', 'orchestrator', 'one-medium'])
+        levels = lambda model: choices(providers.ANTIGRAVITY, model)[2:]
+        self.assertEqual(levels('neon'), ['low', 'medium', 'high', 'xhigh'])
+        self.assertEqual(levels('carbon'), ['low', 'high'])
+        self.assertEqual((levels('orchestrator'), levels('')), ([], ['low', 'medium', 'high']))
+        # Only IDs that agy lists are ever sent.
+        self.assertEqual(agy.resolve_model('neon', 'xhigh'), 'neon-xhigh')
+        self.assertEqual(agy.resolve_model('neon', '服务默认'), 'neon-medium')
+        self.assertEqual(agy.resolve_model('carbon', '自动'), 'carbon-low')
+        self.assertEqual(agy.resolve_model('orchestrator', '自动'), 'orchestrator')
+        self.assertEqual((agy.automatic_effort('neon'), agy.automatic_effort('neon', True)), ('low', 'high'))
+        with self.assertRaises(ValueError):
+            agy.resolve_model('carbon', 'xhigh')
 
     def test_previous_id_and_delta_are_used_together(self):
         lm._sessions.clear()

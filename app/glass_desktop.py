@@ -102,6 +102,80 @@ def resize_rect(width, height, left=None, top=None):
     return (*size, *(int(value) for value in origin))
 
 
+def room_limits(main, monitors):
+    """How far a window at ``main`` (left, top, right, bottom) can grow on each side.
+
+    ``monitors`` is [(rect, dpi)]. The desktop may be spanned only when every
+    monitor has the same scale, because Windows resizes a window whose scale
+    changes; otherwise the limit is the monitor holding most of the window.
+    """
+
+    def shared(rect):
+        return max(0, min(main[2], rect[2]) - max(main[0], rect[0])) * max(
+            0, min(main[3], rect[3]) - max(main[1], rect[1])
+        )
+
+    if not monitors:
+        return (0, 0, 0, 0)
+    if len({dpi for _, dpi in monitors}) == 1:
+        rects = [rect for rect, _ in monitors]
+    else:
+        rects = [max((rect for rect, _ in monitors), key=shared)]
+    return (
+        max(0, main[0] - min(rect[0] for rect in rects)),
+        max(0, main[1] - min(rect[1] for rect in rects)),
+        max(0, max(rect[2] for rect in rects) - main[2]),
+        max(0, max(rect[3] for rect in rects) - main[3]),
+    )
+
+
+def monitor_areas():
+    """[(work area, true dpi)] of every monitor, in this process's window coordinates."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Info(ctypes.Structure):
+        _fields_ = [
+            ('size', wintypes.DWORD),
+            ('full', wintypes.RECT),
+            ('work', wintypes.RECT),
+            ('flags', wintypes.DWORD),
+        ]
+
+    user, shcore = ctypes.WinDLL('user32'), ctypes.WinDLL('shcore')
+    callback = ctypes.WINFUNCTYPE(
+        wintypes.BOOL, wintypes.HANDLE, wintypes.HDC, ctypes.POINTER(wintypes.RECT), wintypes.LPARAM
+    )
+    user.EnumDisplayMonitors.argtypes = [wintypes.HDC, ctypes.c_void_p, callback, wintypes.LPARAM]
+    user.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(Info)]
+    user.SetThreadDpiAwarenessContext.argtypes = [ctypes.c_void_p]
+    user.SetThreadDpiAwarenessContext.restype = ctypes.c_void_p
+    shcore.GetDpiForMonitor.argtypes = [
+        wintypes.HANDLE,
+        ctypes.c_int,
+        ctypes.POINTER(wintypes.UINT),
+        ctypes.POINTER(wintypes.UINT),
+    ]
+    found = []
+
+    def visit(monitor, _dc, _rect, _):
+        info, x, y = Info(ctypes.sizeof(Info)), wintypes.UINT(96), wintypes.UINT(96)
+        if user.GetMonitorInfoW(monitor, ctypes.byref(info)):
+            # This process may see every monitor at one scale; ask for the real one.
+            before = user.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))
+            try:
+                shcore.GetDpiForMonitor(monitor, 0, ctypes.byref(x), ctypes.byref(y))
+            finally:
+                if before:
+                    user.SetThreadDpiAwarenessContext(before)
+            work = info.work
+            found.append(((work.left, work.top, work.right, work.bottom), x.value))
+        return True
+
+    user.EnumDisplayMonitors(None, None, callback(visit), 0)
+    return found
+
+
 def host(url, token):
     # Set the controller's transparent base before WebView2 initialization.
     os.environ['WEBVIEW2_DEFAULT_BACKGROUND_COLOR'] = '00000000'
@@ -110,11 +184,15 @@ def host(url, token):
 
     ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
     surface_layout = [None]
+    shape_sent = [0.0]
+    shape_lock = threading.Lock()
     surfaces = [None]  # physical hit rects; None until the page reports them
     region_cleared = [False]
     activation_guard = [None]
     backdrop = [None]
     refresh_backdrop = [lambda: None]
+    cover = [None]  # holds the old view while the window's origin moves
+    room = [(0, 0, 0, 0)]  # physical pixels added around the main area for Context
 
     def update_activation():
         guard = activation_guard[0]
@@ -129,8 +207,12 @@ def host(url, token):
             window.native.Activate()
 
     class API:
-        def drag(self):
-            """Use the native Windows move loop for either toolbar."""
+        def drag(self, x=None, y=None, scale=1):
+            """Use the native Windows move loop for either toolbar.
+
+            x and y are the page point that was grabbed, when the pointer has left
+            the window since; the window is first brought back under it.
+            """
             import ctypes
             from ctypes import wintypes
             from System import Action
@@ -140,6 +222,23 @@ def host(url, token):
                 user.ReleaseCapture.argtypes = []
                 user.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
                 user.SendMessageW.restype = ctypes.c_ssize_t
+                if x is not None:
+                    point = wintypes.POINT()
+                    user.GetCursorPos(ctypes.byref(point))
+                    user.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, *[ctypes.c_int] * 4, wintypes.UINT]
+                    user.SetWindowPos(
+                        window.native.Handle.ToInt64(),
+                        None,
+                        point.x - round(x * scale),
+                        point.y - round(y * scale),
+                        0,
+                        0,
+                        0x0015,  # keep size, z-order and focus
+                    )
+                    # Released meanwhile: the move loop would hold on until the next click.
+                    user.GetAsyncKeyState.restype = ctypes.c_short
+                    if not user.GetAsyncKeyState(2 if user.GetSystemMetrics(23) else 1) & 0x8000:
+                        return
                 user.ReleaseCapture()
                 user.SendMessageW(window.native.Handle.ToInt64(), 0x00A1, 2, 0)
 
@@ -160,7 +259,12 @@ def host(url, token):
             rectangles = layout.get('rects', [])
             if not isinstance(rectangles, list) or len(rectangles) > 40:
                 return
-            surface_layout[0] = layout
+            sent, scale = layout.get('sent', 0), layout.get('scale', 0)
+            with shape_lock:  # each call has its own thread, so they can arrive out of order
+                if sent and sent < shape_sent[0]:
+                    return True
+                shape_sent[0] = sent
+                surface_layout[0] = layout
             if activation_guard[0] is not None:
                 from System import Action
 
@@ -173,7 +277,12 @@ def host(url, token):
             client = wintypes.RECT()
             if not user.GetClientRect(hwnd, ctypes.byref(client)) or client.right <= 0:
                 return
-            surfaces[0] = hit_surfaces(rectangles, client.right / layout['width'])
+            # The window may already have its next size; the page's own scale still fits its report.
+            if not 0.25 <= scale <= 10:
+                scale = client.right / layout['width']
+            with shape_lock:
+                if surface_layout[0] is layout:
+                    surfaces[0] = hit_surfaces(rectangles, scale)
             if not region_cleared[0]:
                 user.SetWindowRgn(hwnd, None, True)  # drop any region an older build set
                 region_cleared[0] = True
@@ -193,6 +302,92 @@ def host(url, token):
             if len(rect) == 4:
                 window.move(*rect[2:])
             return True
+
+        def _main_rect(self):
+            """The main area on screen: the window without its extra room."""
+            import ctypes
+            from ctypes import wintypes
+
+            user, rect = ctypes.WinDLL('user32'), wintypes.RECT()
+            user.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+            if not user.GetWindowRect(window.native.Handle.ToInt64(), ctypes.byref(rect)):
+                return None
+            left, top, right, bottom = room[0]
+            return rect.left + left, rect.top + top, rect.right - right, rect.bottom - bottom
+
+        def room_limit(self, scale):
+            """The most room, in page pixels, the desktop has around the main area."""
+            main = self._main_rect()
+            if main is None or window.maximized or not 0.25 <= scale <= 10:
+                return None
+            limits = room_limits(main, monitor_areas())
+            return {side: int(value / scale) for side, value in zip(('left', 'top', 'right', 'bottom'), limits)}
+
+        def room(self, left, top, right, bottom, scale):
+            """Grow the see-through window around the main area, which stays where it is."""
+            import ctypes
+            from ctypes import wintypes
+            from System import Action
+
+            sides = (left, top, right, bottom)
+            if window.maximized or not 0.25 <= scale <= 10 or not all(0 <= side <= 10000 for side in sides):
+                return False
+            wanted = tuple(round(side * scale) for side in sides)
+            moves = wanted[:2] != room[0][:2]
+
+            def apply():
+                main = self._main_rect()
+                if main is None:
+                    return
+                user = ctypes.WinDLL('user32')
+                user.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, *[ctypes.c_int] * 4, wintypes.UINT]
+                if moves:
+                    try:
+                        if cover[0] is None:
+                            from window_cover import WindowCover
+
+                            cover[0] = WindowCover(window.native.Handle.ToInt64())
+                        cover[0].show(main)
+                    except Exception as error:  # without a cover the panels only flicker
+                        print('Window cover unavailable:', error, flush=True)
+                x, y = main[0] - wanted[0], main[1] - wanted[1]
+                width, height = main[2] + wanted[2] - x, main[3] + wanted[3] - y
+                # One call moves and resizes together; keep z-order and focus.
+                if user.SetWindowPos(window.native.Handle.ToInt64(), None, x, y, width, height, 0x0014):
+                    room[0] = wanted
+
+            window.native.Invoke(Action(apply))
+            if moves:  # the page calls room_ready; never stay covered without it
+                threading.Timer(0.6, self.room_ready).start()
+            return room[0] == wanted
+
+        def frost(self, rectangles, sent):
+            """New places for the blur alone, while the main area is being dragged."""
+            if not isinstance(rectangles, list) or len(rectangles) > 40:
+                return
+            with shape_lock:
+                if not surface_layout[0] or sent < shape_sent[0]:
+                    return
+                shape_sent[0] = sent
+                surface_layout[0] = dict(surface_layout[0], frost_rects=rectangles)
+            from System import Action
+
+            window.native.BeginInvoke(Action(refresh_backdrop[0]))
+
+        def main_moved(self, left, top, right, bottom, scale):
+            """The page moved the main area inside the window; the window stays put."""
+            sides = (left, top, right, bottom)
+            if not 0.25 <= scale <= 10 or not all(0 <= side <= 10000 for side in sides):
+                return False
+            room[0] = tuple(round(side * scale) for side in sides)
+            return True
+
+        def room_ready(self):
+            """The page has painted at its new offsets."""
+            from System import Action
+
+            if cover[0] is not None and cover[0].active and not stopped.is_set():
+                window.native.Invoke(Action(cover[0].hide))
 
         def bounds(self):
             return dict(width=window.width, height=window.height, left=window.x, top=window.y)
@@ -452,7 +647,7 @@ def host(url, token):
         backdrop_type = None
         backdrop_failed = [False]
         try:
-            from desktop_backdrop import load_backdrop_type, backdrop_parameters
+            from desktop_backdrop import load_backdrop_type, backdrop_parameters, blur_mix
 
             backdrop_type = load_backdrop_type()
         except Exception as error:
@@ -468,7 +663,7 @@ def host(url, token):
                 layout = surface_layout[0]
                 if not layout:
                     return
-                scale = window.native.ClientSize.Width / layout['width']
+                scale = layout.get('scale') or window.native.ClientSize.Width / layout['width']
                 amount, rectangles = backdrop_parameters(layout, scale)
                 signature = (amount, tuple(rectangles))
                 if signature == last_backdrop[0]:
@@ -478,7 +673,7 @@ def host(url, token):
                 if backdrop[0] is not None:
                     from System import Array, Single
 
-                    backdrop[0].Update(amount, Array[Single](rectangles))
+                    backdrop[0].Update(*blur_mix(amount), Array[Single](rectangles))
                 last_backdrop[0] = signature
             except Exception as error:
                 print('Desktop backdrop failed:', error, flush=True)
@@ -616,6 +811,7 @@ def main():
     )
     import screenshot_context
 
+    screenshot_context.own_processes.add(child.pid)
     original_foreground = screenshot_context.foreground_window
     last_target = [None]
 

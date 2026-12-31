@@ -651,29 +651,19 @@ class ListenPageTests(unittest.TestCase):
         self.page.click('[data-copy="output"]')
         self.assertEqual(self.page.evaluate('navigator.clipboard.readText()'), '**bold** answer')
 
-    def test_buttons_stay_backed_when_the_panel_is_see_through(self):
-        self.page.mouse.move(0, 0)  # a hovered button is tinted more
+    def test_see_through_buttons_are_outlined_against_their_text_color(self):
         look = '''([transparency, color]) => {
             document.querySelector('#listen_text_color').value = color;
             applyTransparency(transparency);
-            const ctx = document.createElement('canvas').getContext('2d');
-            return ['.answer-button', '#layout-button', '#more'].map((s) => {
-                const el = document.querySelector(s);
-                el.style.transition = 'none';
-                ctx.clearRect(0, 0, 1, 1);
-                ctx.fillStyle = getComputedStyle(el).backgroundColor;
-                ctx.fillRect(0, 0, 1, 1);
-                return [...ctx.getImageData(0, 0, 1, 1).data];
-            });
+            return ['.answer-button', '#layout-button', '#more'].map(
+                (s) => getComputedStyle(document.querySelector(s)).filter);
         }'''
-        for r, _, _, alpha in self.page.evaluate(look, [99, '#000000']):
-            self.assertGreater(alpha, 200)
-            self.assertGreater(r, 200)
-        for r, _, _, alpha in self.page.evaluate(look, [99, '#ffffff']):
-            self.assertGreater(alpha, 200)
-            self.assertLess(r, 60)
-        for *_, alpha in self.page.evaluate(look, [12, '#ffffff']):
-            self.assertLess(alpha, 20)
+        for outline in self.page.evaluate(look, [99, '#000000']):
+            self.assertIn('drop-shadow(rgba(250, 250, 250, 0.85)', outline)
+        for outline in self.page.evaluate(look, [99, '#ffffff']):
+            self.assertIn('drop-shadow(rgba(24, 24, 27, 0.85)', outline)
+        for outline in self.page.evaluate(look, [12, '#ffffff']):
+            self.assertEqual(outline, 'none')
 
     def test_idle_page_is_quiet_and_updates_fast(self):
         self.page.wait_for_timeout(300)
@@ -695,7 +685,7 @@ class ListenPageTests(unittest.TestCase):
         self.page.wait_for_function('window.__shape && window.__shape.rects.length > 0')
         rects = [r[:4] for r in self.page.evaluate('window.__shape.rects')]
         # Drag bars report their whole bar, so a thin handle is still easy to grab.
-        for selector in ('.listen-toolbar', '#listen>.splitter', '.side-grip', '.resize-grip'):
+        for selector in ('.listen-toolbar', '#listen>.splitter', '.side-grip', '[data-resize-edge="bottom-right"]'):
             boxes = self.page.evaluate(
                 "s => [...document.querySelectorAll(s)].filter(e => e.getClientRects().length)"
                 ".map(e => e.getBoundingClientRect()).map(r => [r.x, r.y, r.width, r.height])",
@@ -847,13 +837,15 @@ class ListenPageTests(unittest.TestCase):
             self.bridge.publish()
         self.page.wait_for_function("document.querySelector('#model-picker').value === 'saved-custom'")
         options = self.page.locator('#model-picker option')
-        self.assertEqual(options.evaluate_all('(items)=>items.map(x=>x.value)'), ['', 'new-chat', 'saved-custom'])
-        self.assertIn('selected, not listed', options.last.text_content())
+        self.assertEqual(
+            options.evaluate_all('(items)=>items.map(x=>x.value)'), ['', 'new-chat', 'saved-custom', '\0custom']
+        )
+        self.assertIn('selected, not listed', options.nth(2).text_content())
         self.assertEqual(self.page.input_value('#model'), 'saved-custom')
         with self.bridge.lock:
             self.bridge.state['models'] = []
             self.bridge.publish()
-        self.page.wait_for_function("document.querySelector('#model-picker').options.length === 2")
+        self.page.wait_for_function("document.querySelector('#model-picker').options.length === 3")
         self.assertEqual(self.page.input_value('#model-picker'), 'saved-custom')
 
     def test_text_question_sends_answer_without_transcription(self):

@@ -26,6 +26,16 @@ def backdrop_parameters(layout, scale):
     return amount, [value for rectangle in surfaces for value in rectangle]
 
 
+def blur_mix(amount):
+    """(layer strength 0-1, extra blur radius) for a 0-100 slider value.
+
+    Windows hands over a desktop that is already fully blurred, so a radius alone
+    would jump from sharp to frosted at 1% and barely change after that.
+    """
+    amount = max(0.0, min(100.0, amount))
+    return min(1.0, amount / 50), max(0.0, amount - 50) * 0.8
+
+
 def load_backdrop_type():
     """Compile our source once per revision; never download or execute remote code."""
     from app_paths import WORK

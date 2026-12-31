@@ -12,11 +12,32 @@ from streaming_asr import ASR_MODELS, DEFAULT_ASR
 
 PRESENTATION_DEFAULTS = {
     'listen_frost': '0',
+    'context_transparency': '0',  # 0 is solid
+    'provider_visibility': '',  # JSON show/hide choices; providers not listed follow the scan
+    'hidden_models': '',  # JSON {provider: [model IDs left out of pickers]}
+    'lock_size': '0',  # panels and window edges cannot be dragged
 }
 
 
 def presentation_value(key, value):
     """Validate non-secret interface choices shared by loading and the web bridge."""
+    if key == 'provider_visibility':
+        from provider_scan import visibility_value
+
+        return visibility_value(value)
+    if key == 'hidden_models':
+        from provider_scan import hidden_models_value
+
+        return hidden_models_value(value)
+    if key == 'lock_size':
+        if value not in ('0', '1'):
+            raise ValueError('Size lock must be on or off')
+        return value
+    if key == 'context_transparency':
+        value = int(value)
+        if not 0 <= value <= 99:
+            raise ValueError('Context transparency must be between 0 and 99')
+        return str(value)
     if key == 'listen_frost':
         value = int(value)
         if not 0 <= value <= 100:

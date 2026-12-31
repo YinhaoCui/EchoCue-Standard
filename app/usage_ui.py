@@ -52,10 +52,12 @@ def deepseek_balance(key, provider=providers.DEEPSEEK):
 
 
 def usage_lines(rows, session_id):
+    """One line per provider that has been used; empty when none has."""
+
     def empty():
         return {'count': 0, 'session': 0, 'tokens': 0, 'unknown': 0, 'input': 0, 'output': 0, 'reports': 0}
 
-    groups = {name: empty() for name in (providers.DEEPSEEK, providers.KIMI, providers.QWEN, providers.GEMINI)}
+    groups = {}
     for row in rows:
         group = groups.setdefault(row['provider'], empty())
         group['count'] += 1

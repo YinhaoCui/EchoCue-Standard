@@ -14,6 +14,7 @@ Click **Prepare** to enter the listening workspace. With preparation enabled, re
 
 Type in the search box above the section list to find a setting by its English or Chinese name, its options or its description; press Esc or pick a section to leave the results. Settings groups model, audio, context and preferences controls in one page. Prepare enters the listening page without clearing the session. Drag an empty area of the top capsule to move the window. Use Settings to return to configuration. Every tool opens inside the main window; only choosing files to import uses the Windows file dialog.
 
+In Listen, use the 1–99 Transparency slider or numeric field to adjust panel backgrounds; larger values are more transparent and text stays opaque. Context opens personal notes, reference text, analysis and screenshot previews without leaving Listen. Drag Context by its title to place it anywhere on the screen, outside the listening panels too; it stays there when you move the listening panels. **Context transparency** in the Layout menu makes only that panel see-through. **Lock size** in the same menu stops the window edges and panel borders from being dragged; it starts off.
 
 Background choices in Preferences are translucent color, frosted surface and opaque. On Listen, frosted follows the Transparency slider, translucent shows more of the desktop at the same setting, and opaque ignores the slider until you move it, which switches back to frosted. Frosted surface is a tint. **Background blur**, in Preferences and the Layout menu, blurs the desktop behind the panels; 0 turns it off.
 
@@ -49,7 +50,7 @@ The presets guide response structure: coding emphasizes concrete code and verifi
 
 Add personal notes or supported documents in the context workspace. Analyze them before answering when useful; analysis is a model request and consumes usage. Editing a transcript changes future context, not already generated answers. Temporary transcription drafts are not duplicated in finalized context.
 
-To attach a screenshot, focus the external window first, then return and capture it. The app remembers the recent external window. Keep it open and not minimized, inspect the image, and remove blank or protected captures. Screenshot support depends on the selected provider and vision model; an unsupported channel reports the limitation instead of silently dropping the image.
+To attach a screenshot, select Capture and pick any screen or open window from the list. The window you were just using is listed first and preselected. A window is captured even when others cover it; minimized windows are not listed. A screen is captured as it looks at that moment, including EchoCue Standard if it is on that screen. Capture screen in the More menu waits 3 seconds and takes the monitor under the pointer, which leaves time to open a popup. Inspect the image and remove blank or protected captures. Screenshot support depends on the selected provider and vision model; an unsupported channel reports the limitation instead of silently dropping the image.
 
 Screenshots can be included in preparation, analysis, or answer requests. Stored context and session attachments use local encryption. Temporary image files may remain after abnormal process termination.
 
@@ -62,6 +63,8 @@ Stop listening and finish or cancel active answers before restoring a session. R
 Terminology entries can be reference words or exact replacement rules in the form `recognized phrase => preferred phrase`. This does not re-recognize audio and can produce inappropriate replacements; review results. Markdown and JSON exports are plaintext, and JSON may include saved reference material.
 
 ## Models and reasoning
+
+Provider lists show what this computer can use: installed local tools, LM Studio, and API providers with a saved key. The scan at start only looks for files, keys and the local LM Studio port; it does not check sign-in and sends no model request. Under **Preferences → Model list**, turn any provider on to set it up or off to hide it, and open one to choose which of its models the pickers offer. The provider and model in use always stay listed. Usage lists only providers you have used.
 
 Refresh the provider's model directory, choose a listed model, or enter a compatible ID. A blank CLI model selection uses that CLI's default; API providers require a model ID. New settings affect new tasks; existing tasks keep their starting configuration.
 

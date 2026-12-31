@@ -11,8 +11,16 @@ from settings_state import presentation_value
 class PresentationValidationTests(unittest.TestCase):
     def test_blur_limits(self):
         self.assertEqual(presentation_value('listen_frost', '0'), '0')
+        self.assertEqual(presentation_value('lock_size', '1'), '1')
         self.assertEqual(presentation_value('listen_frost', 100), '100')
-        for key, value in [('listen_frost', -1), ('listen_frost', 101), ('listen_frost', 'x'), ('ui_theme', 'dark')]:
+        for key, value in [
+            ('listen_frost', -1),
+            ('listen_frost', 101),
+            ('listen_frost', 'x'),
+            ('lock_size', 'yes'),
+            ('context_transparency', 100),
+            ('ui_theme', 'dark'),
+        ]:
             with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                 presentation_value(key, value)
 

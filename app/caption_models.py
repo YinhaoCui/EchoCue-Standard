@@ -35,11 +35,13 @@ class CaptionModels:
 
     def catalog(self, provider):
         a = self.app
-        return (
+        models = (
             a.cli_models(provider)
             if providers.is_cli(provider)
             else select_models(provider, a.discovered_models.get(self.identity(provider)))
         )
+        # Hidden models are not offered, and automatic selection does not pick them either.
+        return a.visible_models(provider, models, a.advanced['caption_model'].get().strip())
 
     def model(self, provider, models):
         selected = self.app.advanced['caption_model'].get().strip()
@@ -53,13 +55,18 @@ class CaptionModels:
             return self.app.advanced[providers.model_option(provider)].get().strip()
         return next(iter(models), '')
 
+    def choices(self, provider):
+        """Shown answer providers, the one in use, and the built-in web translators."""
+        shown = getattr(self.app, 'shown_providers', lambda: providers.NAMES)()
+        return [name for name in CAPTION_PROVIDERS if name in shown or name == provider or name in WEB_TRANSLATORS]
+
     def state(self):
         a = self.app
         provider = self.provider()
         if provider in WEB_TRANSLATORS:
             return dict(
                 provider=provider,
-                providers=CAPTION_PROVIDERS,
+                providers=self.choices(provider),
                 models=[],
                 resolved_model='web',
                 dedicated=True,
@@ -84,7 +91,7 @@ class CaptionModels:
             note += ' 请先在回答模型的平台设置中填写该平台的 API Key。'
         return dict(
             provider=provider,
-            providers=CAPTION_PROVIDERS,
+            providers=self.choices(provider),
             models=models,
             resolved_model=model,
             status=a.locale.t(note),
@@ -120,9 +127,9 @@ class CaptionModels:
         available = choices(provider, model, a.codex_capabilities)[2:]
         effort = next((level for level in ('关闭', 'none', 'minimal', 'low') if level in available), '自动')
         if provider == providers.ANTIGRAVITY:
-            from antigravity_support import quick_effort, resolve_model
+            from antigravity_support import automatic_effort, resolve_model
 
-            effort = quick_effort(model)
+            effort = automatic_effort(model)
             try:
                 model = options['antigravity_model'] = resolve_model(model, effort)
             except ValueError as exc:
@@ -181,16 +188,14 @@ class CaptionModels:
         self.errors.pop(identity, None)
         a = self.app
         if providers.is_cli(provider):
-            a.cli_catalogs[provider] = models
+            a.keep_catalog(provider, models)
             if a.provider.get() == provider:
                 a.show_cli_model(provider)
             if provider == providers.CODEX and extra is not None:
                 a.handle_event('codex_capabilities', extra)
-            if provider == providers.ANTIGRAVITY and models:
-                from antigravity_support import set_model_catalog
-
-                set_model_catalog(models)
+            if provider == providers.ANTIGRAVITY:
+                a.adopt_model_families()
         else:
-            a.discovered_models[identity] = models
+            a.keep_catalog(identity, models)
             if provider == a.api_editing and identity == a.model_catalog_key(provider):
                 a.filter_models()

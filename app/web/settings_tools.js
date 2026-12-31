@@ -52,6 +52,192 @@
     'Full answer': '完整回答',
     'Usage by model': '按模型统计用量',
   });
+  Object.assign(translations, {
+    'Model list': '模型列表',
+    'Providers found on this computer are shown. Turn one on to set it up or off to hide it; open it to choose its models.':
+      '默认显示本机可用的平台。打开未检测到的平台即可进行设置，关闭则不再显示；展开平台可选择显示哪些模型。',
+    'Scan again': '重新检测',
+    'Show found providers and all models': '恢复默认',
+    Installed: '已安装',
+    'Not installed': '未安装',
+    'API key saved': '已保存 API Key',
+    'No API key': '未填写 API Key',
+    'In use': '正在使用',
+    'Choose models': '选择模型',
+    'Show all': '全部显示',
+    'Hide all': '全部隐藏',
+    'Try again': '重试',
+    'No models known yet.': '暂无模型目录。',
+  });
+  // Model list: which providers and models the pickers offer. The scan decides
+  // about a provider until it is switched by hand; every model starts shown.
+  const manager = make('details', 'model-manager');
+  manager.append(
+    make('summary', '', 'Model list'),
+    make(
+      'p',
+      '',
+      'Providers found on this computer are shown. Turn one on to set it up or off to hide it; open it to choose its models.',
+    ),
+  );
+  manager.querySelector('p').className = 'hint';
+  const providerRows = make('div', 'provider-rows'),
+    managerButtons = make('div');
+  managerButtons.className = 'inline';
+  const quietButton = (id, title, handler) => {
+    const el = make('button', id, title);
+    el.type = 'button';
+    el.className = 'quiet';
+    el.onclick = handler;
+    return el;
+  };
+  const tell = (error) => {
+    $('status').textContent = error.message;
+    noticeUntil = Date.now() + 8000;
+  };
+  managerButtons.append(
+    quietButton('provider-scan', 'Scan again', () => command('scan_providers').catch(tell)),
+    quietButton('provider-auto', 'Show found providers and all models', () => {
+      saveAll({ provider_visibility: '', hidden_models: '' })
+        .then(() => openModels && showModels(openModels))
+        .catch(tell);
+    }),
+  );
+  manager.append(providerRows, managerButtons);
+  $('update-status').closest('details').before(manager);
+  const stored = (id) => {
+    try {
+      return JSON.parse((pending.get(id) ?? current?.options?.[id]) || '{}');
+    } catch {
+      return {};
+    }
+  };
+  const store = (id, value) => save(id, Object.keys(value).length ? JSON.stringify(value) : '').catch(tell);
+  let providerSignature = '',
+    openModels = ''; // the provider whose models are listed
+  const modelBox = make('div', 'provider-models');
+  const catalogOf = (s, name) => {
+    const row = s?.provider_list?.find((item) => item.name === name);
+    return JSON.stringify([row?.models ?? null, row?.revision || 0, row?.note || '']);
+  };
+  let shownCatalog = ''; // the catalog state the listed models came from
+  // Opening a provider also makes the app read its full list; it is shown again when that arrives.
+  async function showModels(name, text = '') {
+    openModels = name;
+    shownCatalog = catalogOf(current, name);
+    providerSignature = '';
+    render(current);
+    try {
+      const { models } = await window.sessionPanel.ask('provider_models', { item: name, text });
+      if (openModels !== name) return;
+      const inUse = current.provider === name ? current.model : '';
+      const hide = (hidden) => {
+        const all = stored('hidden_models');
+        if (hidden.length) all[name] = hidden;
+        else delete all[name];
+        store('hidden_models', all);
+      };
+      const boxes = models.map((model) => {
+        const line = make('label'),
+          title = make('span'),
+          box = make('input');
+        title.textContent = model.id;
+        box.type = 'checkbox';
+        box.dataset.model = model.id;
+        box.checked = model.shown || model.id === inUse;
+        box.disabled = model.id === inUse; // the picker always holds the model in use
+        box.onchange = update;
+        line.append(title, box);
+        return line;
+      });
+      const inputs = () => [...modelBox.querySelectorAll('[data-model]')];
+      function update() {
+        hide(
+          inputs()
+            .filter((box) => !box.checked)
+            .map((box) => box.dataset.model),
+        );
+      }
+      const every = (checked) => () => {
+        for (const box of inputs()) if (!box.disabled) box.checked = checked;
+        update();
+      };
+      const row = current.provider_list?.find((item) => item.name === name),
+        source = make('div');
+      source.className = 'inline';
+      const line = make('p');
+      line.className = 'hint';
+      line.setAttribute('role', 'status');
+      line.textContent = row?.note || '';
+      source.append(line);
+      source.hidden = !row?.note;
+      if (row?.note && row.found && row.failed)
+        source.append(quietButton('', 'Try again', () => showModels(name, 'retry')));
+      const both = make('div');
+      both.className = 'inline';
+      both.append(quietButton('', 'Show all', every(true)), quietButton('', 'Hide all', every(false)));
+      modelBox.replaceChildren(source, ...(boxes.length ? [both, ...boxes] : [make('p', '', 'No models known yet.')]));
+    } catch (error) {
+      tell(error);
+    }
+  }
+  function renderProviders(s) {
+    const rows = s.provider_list || [];
+    manager.hidden = !rows.length;
+    if (openModels && catalogOf(s, openModels) !== shownCatalog) {
+      shownCatalog = catalogOf(s, openModels);
+      showModels(openModels);
+    }
+    const now = JSON.stringify([rows, language, openModels]);
+    $('provider-auto').disabled = !rows.some((row) => row.chosen) && !s.options.hidden_models;
+    if (now === providerSignature) return;
+    providerSignature = now;
+    const at = document.activeElement?.closest('#provider-rows') && document.activeElement,
+      focused = at && [at.dataset.provider, at.type];
+    if (!rows.some((row) => row.name === openModels)) openModels = '';
+    if (!openModels) modelBox.replaceChildren();
+    providerRows.replaceChildren(
+      ...rows.flatMap((row) => {
+        const line = make('div'),
+          name = make('label'),
+          text = make('span'),
+          note = make('small'),
+          box = make('input'),
+          open = quietButton('', 'Choose models', () => {
+            if (openModels === row.name) {
+              openModels = '';
+              render(current);
+            } else {
+              modelBox.replaceChildren();
+              showModels(row.name);
+            }
+          });
+        line.className = 'provider-row';
+        text.textContent = label(row.name);
+        note.textContent = [
+          t(row.key ? (row.found ? 'API key saved' : 'No API key') : row.found ? 'Installed' : 'Not installed'),
+          ...(row.current ? [t('In use')] : []),
+        ].join(' · ');
+        text.append(note);
+        box.type = 'checkbox';
+        box.dataset.provider = open.dataset.provider = row.name;
+        box.checked = row.shown;
+        box.disabled = row.current; // the picker always holds the provider in use
+        box.onchange = () => {
+          const chosen = Object.fromEntries(rows.filter((r) => r.chosen).map((r) => [r.name, r.shown ? '1' : '0']));
+          store('provider_visibility', { ...chosen, [row.name]: box.checked ? '1' : '0' });
+        };
+        open.setAttribute('aria-expanded', String(openModels === row.name));
+        name.append(text, box);
+        line.append(name, open);
+        return openModels === row.name ? [line, modelBox] : [line];
+      }),
+    );
+    if (focused)
+      [...providerRows.querySelectorAll('[data-provider]')]
+        .find((el) => el.dataset.provider === focused[0] && el.type === focused[1])
+        ?.focus();
+  }
   const card = $('usage-settings');
   card.querySelector('h2').dataset.i = 'Usage & diagnostics';
   const notice = make('p', 'tools-notice');
@@ -201,7 +387,7 @@
     }
     if (b) {
       opening = false;
-      selectOptions('speed-provider', s.providers, b.provider);
+      selectOptions('speed-provider', [...new Set([...s.providers, b.provider])], b.provider);
       if (document.activeElement !== model) model.value = b.model;
       const modelSignature = JSON.stringify(b.models);
       if ($('speed-model-list').dataset.options !== modelSignature) {
@@ -279,8 +465,24 @@
     }
     $('api-start').disabled = !!d.api?.busy;
     report.textContent = d.api?.report || t('Ready to test.');
-    const q = d.quota || {};
-    $('quota-report').textContent = [q.codex, q.deepseek, q.kimi].filter(Boolean).join('\n\n');
+    renderProviders(s);
+    // Balances and quota follow the provider list; usage appears once there is some.
+    const q = d.quota || {},
+      rows = s.provider_list || [],
+      offered = (name) =>
+        !rows.length || rows.some((row) => row.shown && (optionNames[row.name]?.[0] || row.name).startsWith(name));
+    $('quota-refresh').hidden = !offered('Codex');
+    for (const name of ['DeepSeek', 'Kimi']) $('balance-' + name).hidden = !offered(name);
+    for (const name of ['Gemini', 'Qwen']) $('usage-' + name).hidden = !offered(name);
+    $('quota-report').textContent = [
+      offered('Codex') && q.codex,
+      offered('DeepSeek') && q.deepseek,
+      offered('Kimi') && q.kimi,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+    byModel.hidden = !q.models;
+    legacy.hidden = !q.legacy;
     $('model-usage').textContent = q.models || '—';
     $('legacy-usage').textContent = q.legacy || '—';
     $('quota-refresh').disabled = !!q.busy;

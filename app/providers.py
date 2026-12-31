@@ -48,7 +48,7 @@ PROVIDERS = {
             cli=True,
             model_option='antigravity_model',
             note='Antigravity · 本机账号',
-            model_note='快速回答模式不改变此通道的模型档位；低思考档可能更快，但复杂问题推理能力可能下降。',
+            model_note='思考强度为自动时，快速回答用低档，推理和 Coding 用高档。',
             stateful=True,
             requires_key=False,
         ),
@@ -57,7 +57,6 @@ PROVIDERS = {
             cli=True,
             model_option='claude_model',
             note='Claude Code · 沿用本机 CLI 身份验证，支持截图',
-            model_note='Claude Code model catalog; refresh to read CLI metadata. Custom model IDs are supported.',
             stateful=True,
             requires_key=False,
         ),
@@ -66,7 +65,6 @@ PROVIDERS = {
             cli=True,
             model_option='kiro_model',
             note='Kiro · 沿用本机 kiro-cli 登录',
-            model_note='Kiro model catalog; refresh to read kiro-cli models. Leave empty for auto.',
             default_model='auto',
             requires_key=False,
         ),
@@ -362,9 +360,9 @@ def _read_cli_models(name, *, details=False):
             return [item['model'] for item in items], items
         return a.read_codex_account(a.find_codex(), a.WORK, models_only=True), None
     if name == ANTIGRAVITY:
-        from antigravity_support import find_antigravity
+        from antigravity_support import find_antigravity, set_model_catalog
 
         raw = a.run_process([find_antigravity(), 'models'], threading.Event(), timeout=30)
         models = list(dict.fromkeys(re.findall(r'\b(?:gemini|claude|gpt)-[A-Za-z0-9._-]+', raw)))
-        return models, (None if models else raw)
+        return (set_model_catalog(models), None) if models else ([], raw)
     raise ValueError('Not a local-login provider: ' + str(name))
